@@ -1,0 +1,66 @@
+/** One labelled part of an address. */
+export declare class Component {
+  /** Label name, one of `Parser.labels`. */
+  readonly label: string;
+  /** The input text from `start` to `end`. */
+  readonly value: string;
+  /** Offset of the first character, counted in Unicode code points (as Python counts),
+   * not UTF-16 code units: use `Array.from(text).slice(start, end).join("")`, not
+   * `text.slice(start, end)`, when the text may hold characters outside the BMP. */
+  readonly start: number;
+  /** Offset after the last character, in code points (see `start`). */
+  readonly end: number;
+  /** The lowest label probability among the component's words, in (0, 1]. */
+  readonly score: number;
+}
+
+/** A parsed address. */
+export declare class Parsed {
+  /** The input text. */
+  readonly text: string;
+  /** Labelled parts in text order. A component is a run of words with the same label,
+   * including the separators between them. */
+  readonly components: readonly Component[];
+  /** True if the text was longer than the model reads; words past that point get no label. */
+  readonly truncated: boolean;
+  /** Label to value, keeping the first component of each label. */
+  toDict(): Record<string, string>;
+  /** Value of the first component with this label, or null. */
+  get(label: string): string | null;
+}
+
+export interface LoadOptions {
+  /** Hub revision (branch, tag or commit); default: the revision pinned for the model. */
+  revision?: string;
+  /** How many addresses `parseBatch` runs at once; default: all cores. Above 1 they run on
+   * worker threads, each with its own copy of the model. */
+  threads?: number;
+  /** Hugging Face Hub cache folder; default: the standard one, shared with Python. */
+  cacheDir?: string;
+}
+
+/** Labels the parts of address texts. One Parser can serve many concurrent calls. */
+export declare class Parser {
+  /**
+   * Load a parser.
+   * @param model a bundle directory, `"small"` (default), `"large"`, or a Hub repo id.
+   * Hub models are downloaded once into the Hub cache; a cached model needs no network.
+   */
+  static load(model?: string, options?: LoadOptions): Promise<Parser>;
+  /** Label names, from the model. */
+  readonly labels: readonly string[];
+  /** Model name and version, e.g. "repostal-small 0.1.0". */
+  readonly model: string;
+  /** How many addresses `parseBatch` runs at once. */
+  readonly threads: number;
+  /** Parse one address. */
+  parse(text: string): Promise<Parsed>;
+  /** Parse many addresses; results are in input order and equal to `parse` of each text. */
+  parseBatch(texts: Iterable<string>): Promise<Parsed[]>;
+  /** Stop `parseBatch`'s worker threads (they also stop on their own when idle); the
+   * parser stays usable. */
+  close(): Promise<void>;
+}
+
+/** Parse one address with the default model, loaded on first use. */
+export declare function parse(text: string): Promise<Parsed>;

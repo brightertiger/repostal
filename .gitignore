@@ -8,6 +8,10 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
+# JavaScript package
+node_modules/
+*.tgz
+
 # training: data, runs, bundles and the Rust build stay out of git
 /training/data
 /training/runs*/
