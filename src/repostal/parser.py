@@ -24,15 +24,18 @@ class Parser:
 
     model: a bundle directory, a model name, or a Hugging Face Hub repo id (None: the
     default model). threads: how many addresses `parse_batch` runs at once (None: all
-    cores available to the process).
+    cores available to the process). local_files_only: never download; a Hub model that is
+    not fully cached raises huggingface_hub's LocalEntryNotFoundError.
 
     Every address runs through the model alone, unpadded, so its result never depends on
     what else is in the list (int8 models quantise activations with one scale per run).
     """
 
     def __init__(self, model: str | None = None, *, revision: str | None = None,
-                 threads: int | None = None, cache_dir: str | None = None):
-        path = resolve(model, revision=revision, cache_dir=cache_dir)
+                 threads: int | None = None, cache_dir: str | None = None,
+                 local_files_only: bool = False):
+        path = resolve(model, revision=revision, cache_dir=cache_dir,
+                       local_files_only=local_files_only)
         meta = read_meta(path)
         self.labels: tuple[str, ...] = tuple(meta["labels"])
         self.model = f"{meta['name']} {meta['version']}"

@@ -51,9 +51,11 @@ function cached(cacheDir, repo, revision) {
 
 /**
  * Local directory of `model`: a bundle directory, a name in MODELS or a Hub repo id.
- * A complete cached snapshot is used without any network call.
+ * A complete cached snapshot is used without any network call. With `localFilesOnly`,
+ * nothing is downloaded: a Hub model that is not fully cached is an Error with code
+ * "MODEL_NOT_CACHED".
  */
-export async function resolve(model, { revision, cacheDir } = {}) {
+export async function resolve(model, { revision, cacheDir, localFilesOnly = false } = {}) {
   model = model || DEFAULT;
   if (isDir(expand(model))) return expand(model);
   if (isPath(model)) throw new Error(`no bundle directory at ${model}`);
@@ -65,6 +67,11 @@ export async function resolve(model, { revision, cacheDir } = {}) {
   cacheDir = cacheDir || getHFHubCachePath();
   const hit = cached(cacheDir, repo, revision);
   if (hit) return hit;
+  if (localFilesOnly) {
+    const e = new Error(`${repo} at revision ${revision} is not fully cached in ${cacheDir}`);
+    e.code = "MODEL_NOT_CACHED";
+    throw e;
+  }
   let file;
   for (const path of FILES) file = await downloadFileToCacheDir({ repo, path, revision, cacheDir });
   return dirname(file);

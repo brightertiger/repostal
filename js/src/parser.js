@@ -1,54 +1,66 @@
 // The parser: a bundle's tokenizer and ONNX model on CPU, word labels to components.
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
-import ort from "onnxruntime-node";
 import Piscina from "piscina";
 import { readMeta, resolve } from "./bundle.js";
 import { Encoder } from "./encode.js";
 import { Component, Parsed } from "./results.js";
+import { runtime } from "./runtime.js";
 
 export class Parser {
   /**
    * Load a parser. model: a bundle directory, a model name ("small", "large") or a Hugging
    * Face Hub repo id (undefined: the default model). threads: how many addresses
-   * `parseBatch` runs at once (default: all cores); above 1 they run on worker threads,
-   * each with its own copy of the model, started by the first `parseBatch`.
+   * `parseBatch` runs at once (default: the cores, at most 4); above 1 they run on worker
+   * threads, each with its own copy of the model, started by the first `parseBatch`.
+   * localFilesOnly: never download; a Hub model that is not fully cached is an Error with
+   * code "MODEL_NOT_CACHED".
    *
    * Every address runs through the model alone, unpadded, so its result never depends on
    * what else is in the list (int8 models quantise activations with one scale per run).
    */
-  static async load(model, { revision, threads, cacheDir } = {}) {
-    const path = await resolve(model, { revision, cacheDir });
+  static async load(model, { revision, threads, cacheDir, localFilesOnly = false } = {}) {
+    if (threads !== undefined && !(Number.isInteger(threads) && threads > 0)) {
+      throw new RangeError(`threads must be a positive integer, got ${threads}`);
+    }
+    const path = await resolve(model, { revision, cacheDir, localFilesOnly });
     const meta = readMeta(path);
+    const { ort } = await runtime();
     const encoder = await Encoder.load(path, meta);
     const session = await ort.InferenceSession.create(join(path, "model.onnx"), {
       intraOpNumThreads: 1,
       interOpNumThreads: 1,
       executionProviders: ["cpu"],
     });
-    return new Parser(path, meta, encoder, session, threads || availableParallelism());
+    return new Parser(path, meta, ort, encoder, session, threads ?? Math.min(availableParallelism(), 4));
   }
 
   /** Use `Parser.load`. */
-  constructor(path, meta, encoder, session, threads) {
+  constructor(path, meta, ort, encoder, session, threads) {
     this.labels = Object.freeze([...meta.labels]);
     this.model = `${meta.name} ${meta.version}`;
     this.threads = threads;
     this._path = path;
     this._encoder = encoder;
+    this._ort = ort;
     this._session = session;
     this._pool = null; // worker threads, made by the first parseBatch that needs them
+    this._running = new Set(); // parse and parseBatch calls in progress, for close()
+    this._closed = false;
   }
 
   /** Parse one address. */
   async parse(text) {
-    return this._row(checked(text));
+    return this._track(async () => this._row(checked(text)));
   }
 
   /** Parse many addresses, `threads` at a time; results are in input order and equal to
    * `parse` of each text. */
   async parseBatch(texts) {
-    texts = Array.from(texts, checked);
+    return this._track(() => this._batch(Array.from(texts, checked)));
+  }
+
+  async _batch(texts) {
     if (this.threads < 2 || texts.length < 2) {
       const out = [];
       for (const t of texts) out.push(await this._row(t));
@@ -68,11 +80,28 @@ export class Parser {
     return (await Promise.all(chunks)).flat().map(revive);
   }
 
-  /** Stop the worker threads, if any; the parser stays usable. */
-  async close() {
-    const pool = this._pool;
-    this._pool = null;
-    await pool?.destroy();
+  /** Wait for the calls in progress, then stop the worker threads and free the model.
+   * Calls made after `close` fail. */
+  close() {
+    this._closed = true;
+    this._closing ??= (async () => {
+      while (this._running.size) await Promise.allSettled([...this._running]);
+      await this._pool?.destroy();
+      this._pool = null;
+      await this._session.release();
+    })();
+    return this._closing;
+  }
+
+  async _track(work) {
+    if (this._closed) throw new Error("this repostal Parser is closed");
+    const p = work();
+    this._running.add(p);
+    try {
+      return await p;
+    } finally {
+      this._running.delete(p);
+    }
   }
 
   async _row(text) {
@@ -85,7 +114,7 @@ export class Parser {
       token_type_ids: new BigInt64Array(n),
     };
     const feed = {};
-    for (const name of this._session.inputNames) feed[name] = new ort.Tensor("int64", data[name], [1, n]);
+    for (const name of this._session.inputNames) feed[name] = new this._ort.Tensor("int64", data[name], [1, n]);
     const { logits } = await this._session.run(feed, ["logits"]);
     return parsed(text, enc, logits.data, logits.dims[2], this.labels);
   }

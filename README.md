@@ -70,11 +70,14 @@ r.toDict();      // { house_number: "221B", road: "Baker Street", city: "London"
 await parser.parseBatch(texts);
 ```
 
-The npm package (Node.js 20 or later, source in [js/](https://github.com/brightertiger/repostal/tree/main/js))
+The npm package (Node.js 22 or later, source in [js/](https://github.com/brightertiger/repostal/tree/main/js))
 runs the same models at the same pinned revisions and gives the same components, with
 `start` and `end` in code points as in Python. It uses the same Hugging Face Hub cache, so
 Python and JavaScript share one copy of a model. `npx repostal parse ...` and
-`npx repostal download ...` work as the Python command does.
+`npx repostal download ...` work as the Python command does. It runs where both of its
+native dependencies have builds (Linux x64 and arm64 with glibc, macOS arm64, Windows x64
+and arm64) and installs about 650 MB of `node_modules`; see
+[js/README.md](https://github.com/brightertiger/repostal/blob/main/js/README.md).
 
 ## Results
 
@@ -101,7 +104,9 @@ training format; repostal is ahead on noisy, generated and real addresses.
 
 `Parser("small")` (default, 82 MB), `Parser("large")` (more accurate, slower), or
 `Parser("/path/to/bundle")` for a local model directory. Options are keyword-only:
-`Parser(model, revision=None, threads=None, cache_dir=None)`. Each package version pins
+`Parser(model, revision=None, threads=None, cache_dir=None, local_files_only=False)`. With
+`local_files_only=True` nothing is downloaded, and a model that is not fully cached raises
+`huggingface_hub`'s `LocalEntryNotFoundError` (a `FileNotFoundError`). Each package version pins
 the Hub revision of both models, so an installed version always runs the same weights.
 
 ## Known weak spots

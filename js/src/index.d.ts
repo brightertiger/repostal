@@ -32,11 +32,14 @@ export declare class Parsed {
 export interface LoadOptions {
   /** Hub revision (branch, tag or commit); default: the revision pinned for the model. */
   revision?: string;
-  /** How many addresses `parseBatch` runs at once; default: all cores. Above 1 they run on
-   * worker threads, each with its own copy of the model. */
+  /** How many addresses `parseBatch` runs at once; default: the cores, at most 4. Above 1
+   * they run on worker threads, each with its own copy of the model. */
   threads?: number;
   /** Hugging Face Hub cache folder; default: the standard one, shared with Python. */
   cacheDir?: string;
+  /** Never download: a Hub model that is not fully cached rejects with an Error whose
+   * `code` is "MODEL_NOT_CACHED". Default false. */
+  localFilesOnly?: boolean;
 }
 
 /** Labels the parts of address texts. One Parser can serve many concurrent calls. */
@@ -45,6 +48,8 @@ export declare class Parser {
    * Load a parser.
    * @param model a bundle directory, `"small"` (default), `"large"`, or a Hub repo id.
    * Hub models are downloaded once into the Hub cache; a cached model needs no network.
+   * On a platform where ONNX Runtime or tokenizers has no build, rejects with an Error whose
+   * `code` is "UNSUPPORTED_PLATFORM".
    */
   static load(model?: string, options?: LoadOptions): Promise<Parser>;
   /** Label names, from the model. */
@@ -57,8 +62,8 @@ export declare class Parser {
   parse(text: string): Promise<Parsed>;
   /** Parse many addresses; results are in input order and equal to `parse` of each text. */
   parseBatch(texts: Iterable<string>): Promise<Parsed[]>;
-  /** Stop `parseBatch`'s worker threads (they also stop on their own when idle); the
-   * parser stays usable. */
+  /** Wait for the calls in progress, then stop `parseBatch`'s worker threads (they also stop
+   * on their own when idle) and free the model. Calls made after `close` reject. */
   close(): Promise<void>;
 }
 

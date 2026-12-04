@@ -28,8 +28,11 @@ def _is_path(model: str) -> bool:
 
 
 def resolve(model: str | None = None, *, revision: str | None = None,
-            cache_dir: str | None = None) -> str:
-    """Local directory of `model`: a bundle directory, a name in MODELS or a Hub repo id."""
+            cache_dir: str | None = None, local_files_only: bool = False) -> str:
+    """Local directory of `model`: a bundle directory, a name in MODELS or a Hub repo id.
+
+    local_files_only: never download; a Hub model that is not fully cached raises
+    huggingface_hub's LocalEntryNotFoundError (a FileNotFoundError)."""
     model = model or DEFAULT
     if os.path.isdir(os.path.expanduser(model)):
         return os.path.expanduser(model)
@@ -40,6 +43,7 @@ def resolve(model: str | None = None, *, revision: str | None = None,
         raise ValueError(f"{model!r} is not a bundle directory or a known model "
                          f"({', '.join(MODELS)})")
     from huggingface_hub import snapshot_download  # only needed for Hub models
+    from huggingface_hub.utils import LocalEntryNotFoundError
 
     kw = dict(revision=revision or pinned, cache_dir=cache_dir, allow_patterns=FILES)
     try:  # a complete cached snapshot needs no network
@@ -48,6 +52,9 @@ def resolve(model: str | None = None, *, revision: str | None = None,
             return path
     except OSError:  # not cached (LocalEntryNotFoundError)
         pass
+    if local_files_only:
+        raise LocalEntryNotFoundError(f"{repo} at revision {kw['revision'] or 'main'} is not "
+                                      "fully cached and local_files_only is set")
     return snapshot_download(repo, **kw)  # downloads, or repairs a partial snapshot
 
 

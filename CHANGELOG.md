@@ -8,15 +8,22 @@ All notable changes to the `repostal` package. The format follows
 
 ### Added
 
-- The JavaScript package `repostal` on npm (folder `js/`, Node.js 20 or later):
-  `Parser.load`, `parse`, `parseBatch`, `parse(text)` and the `repostal` command, on the
-  same models at the same pinned revisions. Components, spans (in code points) and labels
+- The JavaScript package `repostal` on npm (folder `js/`, Node.js 22 or later, on Linux
+  x64 and arm64 with glibc, macOS arm64, Windows x64 and arm64): `Parser.load`, the
+  top-level `parse(text)`, `parser.parse`, `parser.parseBatch`, `parser.close` and the
+  `repostal` command, on the same models at the same pinned revisions. Components, spans (in code points) and labels
   are identical to the Python package's; scores agree to 1e-4. Models are cached in the
-  standard Hugging Face Hub folder that Python uses.
+  standard Hugging Face Hub folder that Python uses. `parseBatch` runs on worker threads
+  (default: the cores, at most 4), each holding its own copy of the model.
+- `local_files_only` (Python, `Parser(..., local_files_only=True)`) and `localFilesOnly`
+  (JavaScript, `Parser.load(model, {localFilesOnly: true})`): never download; a model that
+  is not fully cached raises `huggingface_hub`'s `LocalEntryNotFoundError` in Python and
+  rejects with an Error whose `code` is `"MODEL_NOT_CACHED"` in JavaScript.
 - CI tests the JavaScript package on Node.js 22 and 24; the publish workflow can publish it
   to npm with provenance.
 
-No change to the Python package's parsing.
+No change to parsing: the same models at the same pinned revisions give the same results
+as 0.1.1.
 
 ## [0.1.1] - 2026-12-04
 

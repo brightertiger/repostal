@@ -15,7 +15,11 @@ same results.
 npm install repostal
 ```
 
-Node.js 20 or later.
+Node.js 22 or later, on Linux x64 and arm64 (glibc), macOS arm64, or Windows x64 and arm64:
+the platforms where both native dependencies, `onnxruntime-node` and `tokenizers`, ship a
+build. Elsewhere `Parser.load` rejects with an Error whose `code` is
+`"UNSUPPORTED_PLATFORM"`. A fresh install takes about 650 MB of `node_modules`, almost all
+of it `onnxruntime-node`; the models are downloaded separately.
 
 ## Example
 
@@ -39,12 +43,19 @@ component is a run of words with the same label, including the separators betwee
 `score` is the lowest label probability among its words. `await parse(text)` is a shortcut
 on a shared default parser.
 
-`Parser.load(model, { revision, threads, cacheDir })`: `model` is `"small"` (default),
-`"large"` (more accurate, slower) or a local bundle directory. `parseBatch` runs `threads`
-addresses at a time (default: all cores) on worker threads, each with its own copy of the
-model; each address runs alone, so a result never depends on the rest of the list. Models
-are cached in the standard Hugging Face Hub folder, so Python and JavaScript share one
-copy; a cached model needs no network.
+`Parser.load(model, { revision, threads, cacheDir, localFilesOnly })`: `model` is
+`"small"` (default), `"large"` (more accurate, slower) or a local bundle directory.
+Models are cached in the standard Hugging Face Hub folder, so Python and JavaScript share
+one copy; a cached model needs no network. With `localFilesOnly: true` nothing is
+downloaded, and a model that is not fully cached rejects with an Error whose `code` is
+`"MODEL_NOT_CACHED"`.
+
+`parseBatch` runs `threads` addresses at a time (default: the cores, at most 4) on worker
+threads, because ONNX Runtime for Node runs a model on the calling thread. Each worker
+loads its own copy of the model: about 310 MB of memory for repostal-small and 1.1 GB for
+repostal-large (measured on Linux x64), on top of the parser itself. Each address runs alone,
+so a result never depends on the rest of the list. `await parser.close()` waits for the
+calls in progress, then stops the workers and frees the model.
 
 ## Command line
 

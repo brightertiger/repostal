@@ -7,9 +7,8 @@
 // tokens around them. A word's label is the prediction at its first piece.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import tokenizers from "tokenizers";
+import { runtime } from "./runtime.js";
 
-const { Tokenizer } = tokenizers;
 const WORD_CHAR = /^[\p{L}\p{M}\p{N}]$/u;
 
 /** False for separators: the split yields a separator only as one character that is not a
@@ -21,6 +20,7 @@ export function isWord(token) {
 export class Encoder {
   /** @param {string} path bundle directory  @param {object} meta its repostal.json */
   static async load(path, meta) {
+    const { Tokenizer } = await runtime();
     const file = join(path, "tokenizer.json");
     const tokenizer = Tokenizer.fromFile(file);
     const maxLength = JSON.parse(readFileSync(file, "utf8")).truncation?.max_length ?? Infinity;

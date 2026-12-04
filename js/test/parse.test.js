@@ -1,6 +1,9 @@
 // Behaviour test against a real model: the default model (downloaded on first use), or a
 // local bundle given as  REPOSTAL_TEST_BUNDLE=/path/to/bundle npm test
 import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { Parser } from "../src/index.js";
 
@@ -43,4 +46,12 @@ test("parse", async () => {
   const many = await Promise.all(TEXTS.concat(TEXTS, TEXTS).map((t) => parser.parse(t)));
   assert.deepEqual(many, single.concat(single, single));
   await assert.rejects(parser.parse(null), TypeError);
+
+  const emptyCache = mkdtempSync(join(tmpdir(), "repostal-"));
+  await assert.rejects(Parser.load("small", { cacheDir: emptyCache, localFilesOnly: true }), { code: "MODEL_NOT_CACHED" });
+
+  const batch = parser.parseBatch(TEXTS); // close waits for work in progress
+  await parser.close();
+  assert.deepEqual(await batch, single);
+  await assert.rejects(parser.parse(TEXTS[0]), /closed/);
 });

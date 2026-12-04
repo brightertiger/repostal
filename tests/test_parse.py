@@ -4,6 +4,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from huggingface_hub.utils import LocalEntryNotFoundError
 
 import repostal
 
@@ -23,7 +24,7 @@ TEXTS = [
 ]
 
 
-def test_parse():
+def test_parse(tmp_path):
     parser = repostal.Parser(BUNDLE)
     single = [parser.parse(t) for t in TEXTS]
     for t, r in zip(TEXTS, single):
@@ -40,3 +41,5 @@ def test_parse():
         assert list(pool.map(parser.parse, TEXTS * 4)) == single * 4
     with pytest.raises(TypeError):
         parser.parse(None)
+    with pytest.raises(LocalEntryNotFoundError):  # an empty cache, and no download allowed
+        repostal.Parser("small", cache_dir=str(tmp_path), local_files_only=True)
