@@ -4,10 +4,10 @@
 # them (and the ssh key; the training machine needs no credentials for it). Rerun to sync;
 # rsync skips what is already there.
 #
-#   scripts/push_data.sh USER@HOST [SSH_PORT] [SSH_KEY] [REMOTE_DIR=repostal]
+#   scripts/push_data.sh USER@HOST [SSH_PORT] [SSH_KEY] [REMOTE_DIR=repostal/training]
 # Env: SKIP_GEN=1 pushes the test sets only.
 set -euo pipefail
-REMOTE=$1; PORT=${2:-}; KEY=${3:-}; RDIR=${4:-repostal}
+REMOTE=$1; PORT=${2:-}; KEY=${3:-}; RDIR=${4:-repostal/training}
 SSH="ssh ${PORT:+-p $PORT} -o BatchMode=yes -o ConnectTimeout=20"
 [ -n "$KEY" ] && SSH="$SSH -i $KEY"
 HERE=$(cd "$(dirname "$0")/.." && pwd)

@@ -3,9 +3,9 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from repostal_eval import LABEL_ID as L  # noqa: E402
-from repostal_eval.real import lenient_ok, parse_ok  # noqa: E402
-from repostal_eval.score import score  # noqa: E402
+from repostal_training.eval import LABEL_ID as L  # noqa: E402
+from repostal_training.eval.real import lenient_ok, parse_ok  # noqa: E402
+from repostal_training.eval.score import score  # noqa: E402
 
 
 def row(words, labels, cc, source):

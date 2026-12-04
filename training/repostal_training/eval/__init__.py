@@ -2,17 +2,20 @@
 sets and the scorer.
 
 - `LABELS`: the label names, in the id order of every model, data file and prediction.
-- `SETS`: test-set name -> path under the repository root (built by prep/build_sets.py).
+- `SETS`: test-set name -> path under the training directory (built by
+  repostal_training.data.build_sets).
   `load_set` reads one.
-- `repostal_eval.score`: the scorer, and `python -m repostal_eval.score`, which scores
+- `repostal_training.eval.score`: the scorer, and `python -m repostal_training.eval.score`,
+  which scores
   saved prediction files.
-- `repostal_eval.real`: the real-address score, strict and ward-lenient.
-- `repostal_eval/libpostal_preds.py`: libpostal's predictions on the test sets.
+- `repostal_training.eval.real`: the real-address score, strict and ward-lenient.
+- `repostal_training.eval.libpostal_preds`: libpostal's predictions on the test sets.
+- `repostal_training.eval.predict`: a trained model's predictions and scores.
 """
 import json
 import os
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from .. import REPO
 
 LABELS = [
     "house", "category", "near", "house_number", "road", "unit", "level", "staircase",

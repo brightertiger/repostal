@@ -3,7 +3,7 @@
 # source once, with the sampler and byte cap that made the 2026-12-03 pool.
 # Output: $POOL/<source>.{bern,bottom,counts}.tsv and $POOL/<source>.log; caps in
 # $POOL/caps.tsv (source, bytes read, file size).
-# Samplers: prep/sample_pool.py, and its Rust port repostal-sample-pool (same rule) for the
+# Samplers: repostal_training/data/sample_pool.py, and its Rust port repostal-sample-pool (same rule) for the
 # two 80+ GB Senzing files, which the Python one cannot keep up with. The 2017 archive.org
 # files are shuffled (`.random`), so a byte prefix is a uniform sample of the file;
 # archive.org streams at about 0.5 MB/s per connection.
@@ -17,10 +17,10 @@ IA=https://archive.org/download/libpostal-parser-training-data-20170304
 one() {
   local src=$1 url=$2 sampler=$3 cap=$4
   [ -f $POOL/$src.counts.tsv ] && { echo "skip $src"; return; }
-  local s=$(date +%s) range="" unpack="gzip -dc" run="$REPO/.venv/bin/python $REPO/prep/sample_pool.py"
+  local s=$(date +%s) range="" unpack="gzip -dc" run="$REPO/.venv/bin/python -m repostal_training.data.sample_pool"
   [ "$cap" != all ] && range="-r 0-$((cap-1))"
   case $url in *.tgz) unpack="tar -xzO";; esac
-  [ $sampler = rust ] && run=$REPO/target/release/repostal-sample-pool
+  [ $sampler = rust ] && run=$REPO/native/target/release/repostal-sample-pool
   echo -e "$src\t$cap\t$(curl -sIL "$url" | grep -i '^content-length' | tail -1 | tr -dc 0-9)" >> $POOL/caps.tsv
   curl -sSL --retry 5 $range "$url" | $unpack 2>/dev/null | $run $POOL/$src $src 0.01 1000 2> $POOL/$src.log
   echo "$src rc=${PIPESTATUS[*]} wall_s=$(( $(date +%s)-s ))" >> $POOL/timings.log

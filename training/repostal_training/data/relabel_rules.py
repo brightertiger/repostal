@@ -1,9 +1,9 @@
 """Relabel rules that bring 2017 training lines to Senzing's label convention, and the
 counts of lines they change.
 
-python prep/relabel_rules.py CONVENTIONS.json POOL_DIR RULES_OUT.json COUNTS_OUT.json
+python -m repostal_training.data.relabel_rules CONVENTIONS.json POOL_DIR RULES_OUT.json COUNTS_OUT.json
 
-Evidence (prep/conventions.py): addresses found in both the 2017 pool and the Senzing
+Evidence (repostal_training.data.conventions): addresses found in both the 2017 pool and the Senzing
 pool, compared token by token, per (country, 2017 label). For a pair with at least
 MIN_TOKENS tokens of evidence:
   - Senzing gives the same label to >= KEEP of them: keep (disagreement at noise level);

@@ -1,6 +1,6 @@
 """Compare the 2017 and Senzing label conventions on addresses present in both sets.
 
-python prep/conventions.py POOL_DIR OUT.json
+python -m repostal_training.data.conventions POOL_DIR OUT.json
 For every address text (casefolded tokens, separators removed) found in both the 2017
 pool and the Senzing pool, compare the labels token by token. Output: per country and
 2017 label, how often each Senzing label was given to the same token.

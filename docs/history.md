@@ -42,7 +42,7 @@ CRF, fine-tuned, then distilled into the hashed students (KL on per-word label
 distributions, a = 0.5, T = 2). The whole path ran end to end on CPU; its GPU cost
 estimate was about 100 GPU-hours to fine-tune on 12 M lines at about 700 lines/s, the
 tokeniser on the host being the limit. The standard
-models now fine-tune such encoders directly; `training/model.py` keeps optional
+models now fine-tune such encoders directly; `training/repostal_training/model.py` keeps optional
 distillation from a trained token classifier.
 
 ## GPU-run fast tier (dropped before final evaluation)
@@ -62,6 +62,6 @@ The shared-scorer four-field scores of window and conv are in `docs/results.md`.
 The project moved to standard tooling (Hugging Face transformers, Lightning, ONNX Runtime)
 over custom infrastructure, and latency was relaxed enough for small transformers on
 CPU. The custom stack's remaining value, speed, did not make up for the accuracy gap.
-What stays from it: the word splitter and the label-preserving noise (`crates/`), the
-held-out split, the 2017 relabel rules and the test sets (`prep/`), and the scorer
-(`repostal_eval/`).
+What stays from it: the word splitter and the label-preserving noise (`training/native/`), the
+held-out split, the 2017 relabel rules and the test sets (`training/repostal_training/data/`), and the scorer
+(`training/repostal_training/eval/`).

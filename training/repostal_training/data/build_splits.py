@@ -10,7 +10,7 @@
 * Within a stratum, lines with the smallest sampling hash (pass 1's) are taken, which
   is a uniform sample of the stratum (see sample_pool.py).
 
-Usage: python build_splits.py POOL_DIR OUT_DIR [TRAIN_N] [HELDOUT_N]
+Usage: python -m repostal_training.data.build_splits POOL_DIR OUT_DIR [TRAIN_N] [HELDOUT_N]
 """
 import collections
 import glob

@@ -1,6 +1,6 @@
 //! The one tokeniser (word splitter) of training data and test sets. The inference
-//! package (python/) runs the same rules as two regexes; training/bundle.py checks
-//! that they agree.
+//! package (src/repostal) runs the same rules as two regexes; repostal_training/bundle.py
+//! checks that they agree.
 //!
 //! Rules:
 //! * whitespace separates tokens and is dropped;

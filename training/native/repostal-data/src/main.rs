@@ -1,4 +1,4 @@
-//! Pass 1 sampler, the same rule as prep/sample_pool.py but fast enough to keep
+//! Pass 1 sampler, the same rule as repostal_training/data/sample_pool.py but fast enough to keep
 //! up with gzip: keep a line when xxh64(tagged text) < RATE * 2^64, or when it is among
 //! the BOTTOM_K smallest hashes of its (country, language) stratum.
 //! Usage: <stream> | repostal-sample-pool OUTPREFIX SOURCE [RATE] [BOTTOM_K]

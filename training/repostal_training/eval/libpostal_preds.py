@@ -1,7 +1,7 @@
 """Run C libpostal (through the `postal` binding of whichever venv runs this) on the
 evaluation sets and map its output onto repostal's word tokens.
 
-python repostal_eval/libpostal_preds.py data/sets OUT_DIR [--sets clean ... real] [--bench N]
+python -m repostal_training.eval.libpostal_preds data/sets OUT_DIR [--sets clean ... real] [--bench N]
 Stdlib + postal only, so it runs in any venv with the `postal` binding: one built on
 libpostal's default model and one on its Senzing model give the two baselines. No
 language or country hints are passed (our models get none either).
@@ -13,7 +13,7 @@ majority label of its characters. A word with no aligned character gets no label
 Writes OUT_DIR/{set}.jsonl (one list of label names or null per row; real.jsonl: the
 parsed parts per query) and OUT_DIR/bench.json (single-thread microseconds per
 parse_address call, over the first N clean rows; written when clean is run). Score them with
-python -m repostal_eval.score OUT_DIR.
+python -m repostal_training.eval.score OUT_DIR.
 """
 import argparse
 import collections
@@ -71,7 +71,7 @@ def main():
     info = {"load_s": time.perf_counter() - t}
     for name in a.sets:
         rows = [json.loads(l) for l in open(f"{sets}/{name}.jsonl", encoding="utf-8")]
-        if name == "real":  # the parsed parts per query, as repostal_eval.real reads them
+        if name == "real":  # the parsed parts per query, as repostal_training.eval.real reads them
             with open(f"{a.out_dir}/real.jsonl", "w", encoding="utf-8") as out:
                 for r in rows:
                     out.write(json.dumps({"id": r["id"], "raw": parse_address(r["text"])}, ensure_ascii=False) + "\n")

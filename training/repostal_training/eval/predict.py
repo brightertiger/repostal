@@ -1,13 +1,13 @@
 """Evaluate a saved HF model (PyTorch) or its ONNX export with the shared scorer.
 Predictions are mapped to repostal's word tokens (first-piece label per word).
 
-  python -m training.eval HF_DIR [--onnx MODEL.onnx] [--sets clean noisy3 fresh real ...]
+  python -m repostal_training.eval.predict HF_DIR [--onnx MODEL.onnx] [--sets clean noisy3 fresh real ...]
          [--limit N] [--device cpu|cuda] [--threads 2] [--batch 64] [--out DIR]
 
 Sets: every set in data/sets by default (real = the real-address set). Writes
 OUT/preds/<set>.jsonl (word label ids per row; real.jsonl: the parsed parts per query)
-and OUT/scores.json (repostal_eval.score); OUT defaults to HF_DIR/eval. To rescore saved
-predictions without the model: python -m repostal_eval.score OUT/preds.
+and OUT/scores.json (repostal_training.eval.score); OUT defaults to HF_DIR/eval. To rescore saved
+predictions without the model: python -m repostal_training.eval.score OUT/preds.
 """
 import argparse
 import json
@@ -18,11 +18,11 @@ import numpy as np
 import torch
 from transformers import AutoModelForTokenClassification, AutoTokenizer
 
-from repostal_eval import HELDOUT, LABELS, load_set, set_path
-from repostal_eval.real import load_queries
-from repostal_eval.score import headline, score_dir, write_preds, write_real_preds
+from . import HELDOUT, LABELS, load_set, set_path
+from .real import load_queries
+from .score import headline, score_dir, write_preds, write_real_preds
 
-from .data import encode_pieces, pieces
+from ..data.loader import encode_pieces, pieces
 
 
 class Predictor:
@@ -105,7 +105,7 @@ def merge_spans(text, spans, lab):
     return [(b[x:y].decode("utf-8", "replace"), LABELS[l]) for x, y, l in out]
 
 def main():
-    ap = argparse.ArgumentParser(prog="python -m training.eval")
+    ap = argparse.ArgumentParser(prog="python -m repostal_training.eval.predict")
     ap.add_argument("hf_dir")
     ap.add_argument("--onnx")
     ap.add_argument("--sets", nargs="*")

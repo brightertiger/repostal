@@ -14,8 +14,16 @@ keywords = ["address", "parser", "geocoding", "multilingual", "onnx"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Text Processing :: Linguistic",
+    "Typing :: Typed",
 ]
 requires-python = ">=3.9"
 dependencies = [
@@ -25,8 +33,12 @@ dependencies = [
     "tokenizers>=0.21.2",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
 [project.urls]
 Repository = "https://github.com/brightertiger/repostal"
+Changelog = "https://github.com/brightertiger/repostal/blob/main/CHANGELOG.md"
 Model = "https://huggingface.co/brightertiger/repostal-small"
 "Large model" = "https://huggingface.co/brightertiger/repostal-large"
 
@@ -38,3 +50,19 @@ path = "src/repostal/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/repostal"]
+
+[tool.hatch.build.targets.sdist]
+# the package only; training/ and docs/ stay in the repository
+include = ["/src/repostal", "/tests", "/README.md", "/CHANGELOG.md", "/LICENSE"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+src = ["src"]
+extend-exclude = ["training"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]

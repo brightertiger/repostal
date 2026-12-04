@@ -13,7 +13,7 @@ One rented RTX 3090 (Vast.ai, $0.269 an hour) was billed from 10:17 to 03:27 UTC
 Every standard model trained on mix e (below) with `training/configs/std_*.yaml`.
 
 **Shipped models, as shipped.** int8 ONNX bundles with the vocabulary pruned, scored through
-the `repostal` package (`python -m training.score_bundle`): one address per ONNX Runtime run, one
+the `repostal` package (`python -m repostal_training.score_bundle`): one address per ONNX Runtime run, one
 thread, on one core of a 4-core cloud VM. Clean, noisy3 and fresh are their first 20,000 rows
 (the large model: 5,000), real is all 30,000. libpostal is scored on the full sets. The VM was
 not verified quiet (other jobs may have used 2 cores), so read the ms as about ±20 %. The
@@ -40,10 +40,10 @@ parser's resident memory is about 1.86 and 2.93 GB.
   (and the country) with a training line written another way.
 
 **Float models.** PyTorch predictions on the full test sets with the shared scorer (`python -m
-training.eval`). Speed and size here are for the ONNX Runtime int8 dynamic-quantised export, timed as
+repostal_training.eval.predict`). Speed and size here are for the ONNX Runtime int8 dynamic-quantised export, timed as
 a whole parse including tokenising: one thread, batch 1, 2,000 clean rows on the same VM
-(`python -m training.export`). "Pruned" is the measured int8 model with the vocabulary pruned
-(`training/prune.py`, below). The two 6-layer rows are float scores on the first 20,000 rows of
+(`python -m repostal_training.export`). "Pruned" is the measured int8 model with the vocabulary pruned
+(`training/repostal_training/prune.py`, below). The two 6-layer rows are float scores on the first 20,000 rows of
 clean, noisy3 and fresh (real in full) and timed through the package; on that measure MiniLM-12
 takes 13.0 ms against 13.3 here.
 
@@ -86,10 +86,10 @@ not shrink under dynamic quantisation.
 
 ### int8 variants and pruning
 
-Every number here comes from the `repostal` package on a bundle (`python -m training.score_bundle`):
+Every number here comes from the `repostal` package on a bundle (`python -m repostal_training.score_bundle`):
 one address per ONNX Runtime run, one thread, on the same VM. ORT's dynamic int8 sets activation
 scales over the whole padded batch, so batched int8 scores and timings are not what a user gets.
-The vocabulary is pruned (`training/prune.py`). Every bundle's encoding check matched 100 %.
+The vocabulary is pruned (`training/repostal_training/prune.py`). Every bundle's encoding check matched 100 %.
 
 Variants, first 5,000 rows of clean and noisy3, real in full:
 
@@ -112,7 +112,7 @@ int8 costs at most about 0.2 points on clean and 0.9 on noisy3 against f32. Keep
 feed-forward layers in f32 wins back noisy3 on the 22-layer mmBERT but costs speed and size, so
 int8 is the variant to ship.
 
-**Pruning.** `training/prune.py` keeps the pieces seen when encoding the published training
+**Pruning.** `training/repostal_training/prune.py` keeps the pieces seen when encoding the published training
 sample and the generated shards (places lines included), noised as in training, plus every
 special, single-character and byte-fallback piece and the 60,000 most likely pieces. Pieces seen
 in training alone were not enough: MiniLM then agreed with the unpruned model on 99.66 % of rows,

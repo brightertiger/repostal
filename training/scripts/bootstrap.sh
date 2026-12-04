@@ -9,17 +9,18 @@
 # ~/repostal; starts the published-file downloads in tmux (fetch_sz, fetch_ia;
 # rerun resumes them) and, when the Senzing files are complete, shuffles them into
 # shards (tmux shard_sz; they are grouped by source and country, the loader needs a
-# random stream); creates the Python environment (training/requirements.txt); builds the
-# crate and the Python binding and runs the Rust tests; checks the GPU. The generated
-# shards and the test sets come from the machine that built them (scripts/push_data.sh).
+# random stream); creates the Python environment training/.venv (requirements.txt, and
+# repostal_training installed editable); builds the crates and the Python binding and runs
+# the Rust tests; checks the GPU. The generated shards and the test sets come from the
+# machine that built them (scripts/push_data.sh). Everything below runs in training/.
 #
-#   bash scripts/bootstrap.sh --no-clone   (in a checkout copied here)
+#   bash training/scripts/bootstrap.sh --no-clone   (in a checkout copied here)
 set -euo pipefail
 REPO=https://github.com/brightertiger/repostal.git
 NOCLONE=
 if [ "${1:-}" = "--no-clone" ]; then
   NOCLONE=1
-  DIR=$(cd "$(dirname "$0")/.." && pwd)
+  DIR=$(cd "$(dirname "$0")/../.." && pwd)
 else
   DIR=$HOME/repostal
 fi
@@ -47,18 +48,19 @@ if [ -z "$NOCLONE" ]; then
     git -C "$DIR" pull -q --ff-only || say "pull failed (local changes?); continuing with the checkout as it is"
   fi
 fi
+DIR=$DIR/training
 cd "$DIR"
 mkdir -p data/raw data/gen data/sets data/splits runs
 
 say "downloads (background)"
 ulimit -n 65536 2>/dev/null || true
-FETCH="$DIR/prep/fetch_files.sh"
+FETCH="$DIR/scripts/fetch_files.sh"
 # Senzing v1.2.0 from S3, then shuffle it into 512 shards (about 1 GB of memory per thread)
 if ! tmux has-session -t fetch_sz 2>/dev/null && [ ! -e data/raw/sz_shuf/.complete ]; then
   tmux new-session -d -c "$DIR" -s fetch_sz "PAR=12 bash $FETCH $DIR/data/raw/sz120 sz120 > data/raw/fetch_sz.log 2>&1; \
-    while [ ! -x target/release/repostal-shard ]; do sleep 10; done; \
+    while [ ! -x native/target/release/repostal-shard ]; do sleep 10; done; \
     grep -q FETCH_DONE data/raw/sz120/fetch.log && [ \$(ls data/raw/sz120/*.ok | wc -l) = 6 ] && \
-    nice target/release/repostal-shard data/raw/sz_shuf 512 20261203 \$(( \$(nproc) / 2 )) data/raw/sz120/*.tsv.tgz \
+    nice native/target/release/repostal-shard data/raw/sz_shuf 512 20261203 \$(( \$(nproc) / 2 )) data/raw/sz120/*.tsv.tgz \
       > data/raw/shard_sz.log 2>&1 && touch data/raw/sz_shuf/.complete && rm -f data/raw/sz120/*.tsv.tgz"
 fi
 if ! tmux has-session -t fetch_ia 2>/dev/null && ! grep -qs FETCH_DONE data/raw/ia2017/fetch.log; then
@@ -68,15 +70,16 @@ fi
 say "python environment"
 [ -x .venv/bin/python ] || python3 -m venv .venv
 .venv/bin/pip install -q --upgrade pip
-.venv/bin/pip install -q -r training/requirements.txt maturin==1.16.0 xxhash==4.1.0  # the binding's build; prep/
+.venv/bin/pip install -q -r requirements.txt maturin==1.16.0 xxhash==4.1.0  # the binding's build; data prep
+.venv/bin/pip install -q --no-deps -e .
 
 say "build"
-cargo build -q --release -p repostal-data
-(cd crates/repostal-py && VIRTUAL_ENV=$DIR/.venv ../../.venv/bin/maturin develop -q --release)
-cargo test -q --release -p repostal 2>&1 | grep -E "test result|FAILED"
+cargo build -q --release --manifest-path native/Cargo.toml -p repostal-data
+(cd native/repostal-py && VIRTUAL_ENV=$DIR/.venv ../../.venv/bin/maturin develop -q --release)
+cargo test -q --release --manifest-path native/Cargo.toml -p repostal 2>&1 | grep -E "test result|FAILED"
 .venv/bin/python tests/test_scorer.py
 
 say "gpu"
 .venv/bin/python -c "import torch; print('cuda', torch.cuda.is_available(), torch.cuda.get_device_name(0) if torch.cuda.is_available() else '-')"
 nproc; free -g | head -2; df -h "$DIR" | tail -1
-say "done. Downloads: tmux attach -t fetch_sz / fetch_ia; logs in data/raw/. Next steps: README.md"
+say "done. Downloads: tmux attach -t fetch_sz / fetch_ia; logs in data/raw/. Next steps: training/README.md"

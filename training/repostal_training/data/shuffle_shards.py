@@ -1,6 +1,6 @@
 """Shuffle line files into K gzip shards (in memory; the generated set is small).
 
-python prep/shuffle_shards.py OUT_DIR K SEED IN.tsv.gz...
+python -m repostal_training.data.shuffle_shards OUT_DIR K SEED IN.tsv.gz...
 The loader reads files round-robin from the top and never shuffles, and the generator's
 shards are grouped by country and source, so they must be shuffled before training.
 """

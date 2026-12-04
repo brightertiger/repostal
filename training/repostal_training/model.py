@@ -9,7 +9,7 @@ from torchmetrics import MeanMetric
 from torchmetrics.classification import MulticlassAccuracy
 from transformers import AutoConfig, AutoModelForTokenClassification, get_linear_schedule_with_warmup
 
-from repostal_eval import LABELS
+from .eval import LABELS
 
 KEYS = ("input_ids", "attention_mask", "token_type_ids")
 

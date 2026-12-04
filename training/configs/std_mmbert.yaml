@@ -11,7 +11,7 @@ sources:
   glob: data/raw/ia2017/*.tsv.gz
   weight: 0.15
   heldout: true
-  relabel: prep/relabel_2017.json
+  relabel: repostal_training/data/relabel_2017.json
 - name: generated
   glob: data/gen_f/noplaces_shuf/shard-*.tsv.gz
   weight: 0.1

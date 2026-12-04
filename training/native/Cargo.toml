@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/repostal", "crates/repostal-py", "crates/repostal-data"]
+members = ["repostal", "repostal-py", "repostal-data"]
 
 [profile.release]
 opt-level = 3

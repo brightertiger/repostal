@@ -2,7 +2,7 @@
 plus a margin, slice the embedding rows to them and write the model next to a tokenizer.json
 with the ids remapped (ids keep their order, so the special tokens keep theirs).
 
-  python -m training.prune HF_DIR OUT_DIR [--lines N] [--top N] [--check-limit N]
+  python -m repostal_training.prune HF_DIR OUT_DIR [--lines N] [--top N] [--check-limit N]
 
 Kept: every piece of data/splits/train.tsv and the generated shards with places lines (or of
 the first N lines of each), encoded the way training encodes (repostal_py.prepare_line
@@ -19,7 +19,7 @@ counted pieces are cached in OUT_DIR/seen.npy, so another --top reuses them.
 The check runs every test set through both tokenizers. A row whose (remapped) ids are equal
 gets bit-identical logits, so only the rows whose encoding changed run through both models
 (PyTorch, CPU). OUT_DIR/prune.json gets, per set and per script: rows, encodings equal,
-predictions equal; with HF_DIR/eval/preds present (training.eval) also the scores of those
+predictions equal; with HF_DIR/eval/preds present (repostal_training.eval.predict) also the scores of those
 predictions and of the same with the pruned model's predictions on the changed rows; and
 `agree`, the same counts over every set, per script. Exit status 1 when predictions are
 equal on less than 99.9 % of all rows.
@@ -37,13 +37,13 @@ import torch
 from tokenizers import Tokenizer
 from transformers import AutoModelForTokenClassification, AutoTokenizer
 
-from repostal_eval import HELDOUT, load_set
-from repostal_eval.real import score_real
-from repostal_eval.score import read_preds, score, script_of, write_preds
+from .eval import HELDOUT, load_set
+from .eval.real import score_real
+from .eval.score import read_preds, score, script_of, write_preds
 
 from . import REPO
-from .data import _open, pieces
-from .eval import Predictor, merge_spans
+from .data.loader import _open, pieces
+from .eval.predict import Predictor, merge_spans
 
 # training read gen_f/noplaces_shuf; all_shuf is the same generated text with the places
 # lines, so the place names of every script are part of the margin
@@ -162,7 +162,7 @@ def prune(hf_dir, out, lines, top):
     for f in ("tokenizer_config.json", "special_tokens_map.json"):
         if os.path.exists(os.path.join(hf_dir, f)):
             shutil.copy(os.path.join(hf_dir, f), out)
-    run_cfg = os.path.join(hf_dir, "..", "config.yaml")  # training.bundle reads the run config there
+    run_cfg = os.path.join(hf_dir, "..", "config.yaml")  # repostal_training.bundle reads the run config there
     if os.path.exists(run_cfg) and not os.path.exists(os.path.join(out, "..", "config.yaml")):
         shutil.copy(run_cfg, os.path.join(out, ".."))
     np.save(os.path.join(out, "kept_ids.npy"), old)
@@ -221,7 +221,7 @@ def check(hf_dir, out, old, limit, threads=2):
 
 
 def main():
-    ap = argparse.ArgumentParser(prog="python -m training.prune")
+    ap = argparse.ArgumentParser(prog="python -m repostal_training.prune")
     ap.add_argument("hf_dir")
     ap.add_argument("out")
     ap.add_argument("--lines", type=int, default=0, help="lines read from each source (0: all)")

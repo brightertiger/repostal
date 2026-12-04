@@ -49,7 +49,7 @@ fn relabel_line(line: &str, rules: repostal::train::Rules) -> (Option<String>, b
 }
 
 /// Whether a published training line's address lies in the held-out region (the
-/// split rule of prep/build_splits.py); training sources with `heldout: true` skip them.
+/// split rule of repostal_training/data/build_splits.py); training sources with `heldout: true` skip them.
 #[pyfunction]
 fn in_heldout_region(line: &str) -> bool {
     repostal::train::in_heldout_region(line)

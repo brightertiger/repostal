@@ -1,13 +1,13 @@
 """Build the test sets (the last step of data preparation).
 
-    python -m prep.build_sets [--sets clean noisy1 noisy2 noisy3 fresh real]
+    python -m repostal_training.data.build_sets [--sets clean noisy1 noisy2 noisy3 fresh real]
         [--heldout data/splits/heldout.tsv] [--pool data/pool] [--gen DATAGEN_OUT]
         [--spike SPIKE_DIR] [--out data/sets]
 
 Paths are relative to the repository root. Rows: {text, labels, words, cc, lang, source}
 (noisy3 adds "ops"); the label projection is the crate's (repostal_py.prepare_line).
 
-- clean, noisy1, noisy2: the published held-out lines (prep/build_splits.py) at
+- clean, noisy1, noisy2: the published held-out lines (repostal_training.data.build_splits) at
   noise level 0, 1 and 2 with seeds 0, 1 and 2; noisy3: the same lines through
   hard_noise.py (seed 3). source: "2017", "senzing" or "both", the published set(s)
   whose pass-1 pool (--pool) holds the line.
@@ -32,7 +32,7 @@ import random
 
 import repostal_py
 
-from repostal_eval import REPO
+from .. import REPO
 
 from .hard_noise import noisy_line
 
@@ -142,7 +142,7 @@ def build_real(spike):
 
 
 def main():
-    ap = argparse.ArgumentParser(prog="python -m prep.build_sets")
+    ap = argparse.ArgumentParser(prog="python -m repostal_training.data.build_sets")
     ap.add_argument("--sets", nargs="*", default=["clean", "noisy1", "noisy2", "noisy3", "fresh", "real"])
     ap.add_argument("--heldout", default="data/splits/heldout.tsv")
     ap.add_argument("--pool", default="data/pool")

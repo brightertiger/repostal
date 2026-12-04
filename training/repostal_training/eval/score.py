@@ -10,12 +10,12 @@ put on the row's words.
   exactly the gold span or correctly absent (a field's span is the text of the words with
   that label, joined by a space); every other label is ignored;
 - four_field_lenient: as four_field, but a gold city that is a ward (it ends in 区, 區,
-  구, -ku or ward; the ward rule of repostal_eval.real) also counts when its text was
+  구, -ku or ward; the ward rule of repostal_training.eval.real) also counts when its text was
   predicted as city_district, alone or after the predicted city;
 - breakdowns (n, full_parse, four_field, four_field_lenient) by country, script, source
   (rows that carry one) and noise operation (noisy3 rows; a row counts under each op).
 
-    python -m repostal_eval.score PRED_DIR [--sets clean noisy3 ...] [--out FILE]
+    python -m repostal_training.eval.score PRED_DIR [--sets clean noisy3 ...] [--out FILE]
 
 scores saved predictions: PRED_DIR/<set>.jsonl has one line per row of the set (a list
 of label ids or names, or null; {"pred": [...]} is read too), PRED_DIR/real.jsonl one
@@ -177,7 +177,7 @@ def headline(scores):
 
 
 def main():
-    ap = argparse.ArgumentParser(prog="python -m repostal_eval.score")
+    ap = argparse.ArgumentParser(prog="python -m repostal_training.eval.score")
     ap.add_argument("pred_dir")
     ap.add_argument("--sets", nargs="*")
     ap.add_argument("--out")

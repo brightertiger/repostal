@@ -38,10 +38,10 @@ This bundle through the package (`repostal.Parser("large").parse`, one address p
 call), beside libpostal on the same rows. Four-field accuracy: city, state, country and
 postcode all right, in %.
 
-<!-- repostal-large: training.score_bundle on this bundle, score-large/scores.json (first
+<!-- repostal-large: repostal_training.score_bundle on this bundle, score-large/scores.json (first
 5,000 rows of clean, noisy3 and fresh; real: all 30,000). libpostal: its saved predictions
 data/base/{senzing,default}/preds cut to the same rows and rescored with
-repostal_eval.score. -->
+repostal_training.eval.score. -->
 
 | Model | clean | noisy3 | fresh | real (strict / lenient) |
 |---|---:|---:|---:|---:|

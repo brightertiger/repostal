@@ -457,7 +457,7 @@ fn casefold(s: &str) -> String {
     out
 }
 
-/// The held-out split rule (prep/build_splits.py): an address is held out when
+/// The held-out split rule (repostal_training/data/build_splits.py): an address is held out when
 /// xxh64(casefold(its word tokens joined by spaces), seed 7) % 100 < 5.
 pub fn in_heldout_region(line: &str) -> bool {
     let Some(rest) = line.splitn(3, '\t').nth(2) else { return false };

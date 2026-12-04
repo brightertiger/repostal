@@ -5,16 +5,16 @@
 """
 from __future__ import annotations
 
-from functools import lru_cache
+from functools import cache
 
 from .parser import Parser
 from .results import Component, Parsed
 
 __all__ = ["Component", "Parsed", "Parser", "parse"]
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 
-@lru_cache(maxsize=None)
+@cache
 def _default() -> Parser:
     return Parser()
 

@@ -1,6 +1,6 @@
 """Train a token classifier on the weighted mixture with the Lightning Trainer.
 
-  python -m training.train CONFIG.yaml [--init-from HF_DIR] [--resume last|CKPT]
+  python -m repostal_training.train CONFIG.yaml [--init-from HF_DIR] [--resume last|CKPT]
          [--set key=value ...]
 
 Outputs under OUT/NAME: ckpt/ (last.ckpt + best on val token accuracy), logs/ (CSV),
@@ -19,10 +19,10 @@ from lightning.pytorch.loggers import CSVLogger
 from torch.utils.data import DataLoader
 from transformers import AutoTokenizer
 
-from repostal_eval import load_set
+from .eval import load_set
 
 from . import REPO
-from .data import Collator, Mixture, eval_examples
+from .data.loader import Collator, Mixture, eval_examples
 from .model import Tagger
 
 

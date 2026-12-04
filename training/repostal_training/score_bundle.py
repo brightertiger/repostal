@@ -2,7 +2,7 @@
 on each row, one row per run and one thread (int8 results depend on the batch, so this is the
 only honest way to score an int8 bundle).
 
-  python -m training.score_bundle BUNDLE OUT_DIR [--sets clean noisy3 real] [--limit N]
+  python -m repostal_training.score_bundle BUNDLE OUT_DIR [--sets clean noisy3 real] [--limit N]
 
 The components' character spans are mapped back to the rows' words (byte spans): a word
 takes the label of the component that contains it (None when none does). Writes
@@ -17,12 +17,12 @@ import time
 
 import numpy as np
 
-from repostal_eval import load_set
-from repostal_eval.score import headline, score_dir, write_preds, write_real_preds
+from .eval import load_set
+from .eval.score import headline, score_dir, write_preds, write_real_preds
 
 from . import REPO
 
-sys.path.insert(0, os.path.join(REPO, "python", "src"))
+sys.path.insert(0, os.path.join(os.path.dirname(REPO), "src"))
 import repostal  # noqa: E402  the package as shipped
 
 
@@ -39,7 +39,7 @@ def word_labels(text, words, comps):
 
 
 def main():
-    ap = argparse.ArgumentParser(prog="python -m training.score_bundle")
+    ap = argparse.ArgumentParser(prog="python -m repostal_training.score_bundle")
     ap.add_argument("bundle")
     ap.add_argument("out")
     ap.add_argument("--sets", nargs="*", default=["clean", "noisy3", "real"])

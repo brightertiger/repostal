@@ -2,12 +2,12 @@
 sizes, CPU latency of a whole parse (tokenizers + ORT session + argmax, mapped back to
 repostal's word tokens; one thread, batch 1) and agreement with PyTorch on clean rows.
 
-  python -m training.export HF_DIR [--out DIR] [--rows 2000]
+  python -m repostal_training.export HF_DIR [--out DIR] [--rows 2000]
 
 optimum's exporter needs transformers < 4.58 (optimum-onnx 0.1.0), and the repo is on
 transformers 5, so the export is torch.onnx.export; quantization is
 onnxruntime.quantization.quantize_dynamic. The shipped models are exported after
-training.prune, so sizes are measured on the pruned model, not estimated.
+repostal_training.prune, so sizes are measured on the pruned model, not estimated.
 """
 import argparse
 import json
@@ -18,9 +18,9 @@ import numpy as np
 import torch
 from transformers import AutoModelForTokenClassification, AutoTokenizer
 
-from repostal_eval import load_set
+from .eval import load_set
 
-from .eval import Predictor
+from .eval.predict import Predictor
 
 
 FFN = ("intermediate/dense", "output/dense", "/mlp/")  # BERT / DeBERTa / ModernBERT names

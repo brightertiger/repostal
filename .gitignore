@@ -1,10 +1,19 @@
-/data/
-/runs*/
-/bundles/
-/target/
-/.venv/
+# package
+/dist/
+/build/
+*.egg-info/
 __pycache__/
 *.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# training: data, runs, bundles and the Rust build stay out of git
+/training/data
+/training/runs*/
+/training/bundles/
+/training/release/
+/training/native/target/
 *.onnx
 *.ckpt
 *.pt

@@ -1,0 +1,25 @@
+# The training side of repostal: data preparation, training, export, pruning, bundling
+# and scoring. Never published; install it editable from the repository root with
+#   pip install -e training
+# The Rust binding (repostal_py) is built separately: see README.md.
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "repostal-training"
+version = "0.0.0"
+description = "Training pipeline of the repostal address parser (not published)"
+requires-python = ">=3.10"
+license = "MIT"
+dynamic = ["dependencies"]
+classifiers = ["Private :: Do Not Upload"]
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}
+
+[tool.setuptools.packages.find]
+include = ["repostal_training*"]
+
+[tool.setuptools.package-data]
+"repostal_training.data" = ["relabel_2017.json"]

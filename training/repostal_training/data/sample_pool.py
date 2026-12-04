@@ -10,7 +10,7 @@ the n smallest h later is a uniform sample of that stratum.
 
 Writes <out>.bern.tsv (Bernoulli lines, as read), <out>.bottom.tsv (bottom-k lines) and
 <out>.counts.tsv (full per-stratum line counts). Lines are never modified.
-Usage: <stream> | python sample_pool.py OUTPREFIX SOURCE_NAME [RATE] [BOTTOM_K]
+Usage: <stream> | python -m repostal_training.data.sample_pool OUTPREFIX SOURCE_NAME [RATE] [BOTTOM_K]
 """
 import heapq
 import sys

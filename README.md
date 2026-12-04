@@ -1,5 +1,11 @@
 # repostal
 
+[![PyPI](https://img.shields.io/pypi/v/repostal)](https://pypi.org/project/repostal/)
+[![test](https://github.com/brightertiger/repostal/actions/workflows/test.yml/badge.svg)](https://github.com/brightertiger/repostal/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/brightertiger/repostal/blob/main/LICENSE)
+[![repostal-small](https://img.shields.io/badge/Hugging%20Face-repostal--small-yellow)](https://huggingface.co/brightertiger/repostal-small)
+[![repostal-large](https://img.shields.io/badge/Hugging%20Face-repostal--large-yellow)](https://huggingface.co/brightertiger/repostal-large)
+
 Address parser: text in, labelled address parts out (house number, road, unit, postcode,
 city, state, country, ...), in many languages and scripts, robust to typos and missing
 commas. A small transformer runs on CPU with ONNX Runtime; no torch. The weights are
@@ -29,10 +35,6 @@ parser.labels    # label names, from the model
 including the separators between them; `score` is the lowest label probability among its
 words. `repostal.parse(text)` is a shortcut on a shared default parser.
 
-Models: `Parser("small")` (default, 82 MB), `Parser("large")` (more accurate, slower), or
-`Parser("/path/to/bundle")` for a local model directory. Options are keyword-only:
-`Parser(model, revision=None, threads=None, cache_dir=None)`.
-
 ## Batches and threads
 
 ```python
@@ -60,8 +62,9 @@ fresh: generated addresses from held-out regions; real: 5,000 real places in six
 forms. Details and the rest of the numbers: the model cards and
 [docs/results.md](https://github.com/brightertiger/repostal/blob/main/docs/results.md).
 
-<!-- training.score_bundle on each released bundle (small: 20,000 rows per set, large:
-5,000; real: all 30,000); libpostal on the small model's rows. Sources in the model cards. -->
+<!-- repostal_training.score_bundle on each released bundle (small: 20,000 rows per set,
+large: 5,000; real: all 30,000); libpostal on the small model's rows. Sources in the model
+cards. -->
 
 | Model | clean | noisy3 | fresh | real (strict / lenient) | ms per address | download |
 |---|---:|---:|---:|---:|---:|---:|
@@ -70,11 +73,35 @@ forms. Details and the rest of the numbers: the model cards and
 | libpostal (Senzing model) | 98.66 | 51.84 | 81.92 | 73.31 / 74.45 | 0.18 | |
 
 Median time on one core. libpostal is far faster and better on clean text in its own
-training format; repostal is ahead on noisy, generated and real addresses. Japanese real
-addresses are a known weak spot (see the model cards).
+training format; repostal is ahead on noisy, generated and real addresses.
+
+## Models
+
+`Parser("small")` (default, 82 MB), `Parser("large")` (more accurate, slower), or
+`Parser("/path/to/bundle")` for a local model directory. Options are keyword-only:
+`Parser(model, revision=None, threads=None, cache_dir=None)`. Each package version pins
+the Hub revision of both models, so an installed version always runs the same weights.
+
+## Known weak spots
+
+- Japanese real addresses: repostal-small scores 24.9 strict / 59.9 lenient against
+  libpostal's 57.5 / 68.8.
+- Clean lines in Senzing's own format, which libpostal's Senzing model was trained on:
+  97.4 against 99.4.
+- Real addresses in South Africa, the Netherlands, the United Kingdom and Italy score low
+  for every parser compared.
+
+The model cards on the Hub have the full list and the numbers behind it.
 
 ## Licence
 
 Code: MIT. Weights: CC-BY-4.0, with attribution to OpenStreetMap contributors,
 OpenAddresses, GeoNames, libpostal and Senzing (the training data's sources; see the model
 cards on the Hub).
+
+## Training and documentation
+
+Everything that makes the models (data preparation, training, export, pruning, bundling
+and scoring) is in [training/](https://github.com/brightertiger/repostal/tree/main/training);
+start with its README. [docs/](https://github.com/brightertiger/repostal/tree/main/docs)
+has the full results, the project's history and the models' Hub cards.

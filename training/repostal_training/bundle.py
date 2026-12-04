@@ -1,10 +1,10 @@
 """Pack a trained model into the bundle directory the `repostal` package loads (format 1):
-model.onnx (an export from training.export), tokenizer.json, repostal.json.
+model.onnx (an export from repostal_training.export), tokenizer.json, repostal.json.
 
-  python -m training.bundle HF_DIR OUT [--onnx MODEL.onnx] [--name N] [--version V]
+  python -m repostal_training.bundle HF_DIR OUT [--onnx MODEL.onnx] [--name N] [--version V]
          [--licence L] [--max-length 512] [--sets clean ...] [--limit N]
 
-repostal.json carries the word pattern: repostal's tokeniser rules (crates/repostal/src/
+repostal.json carries the word pattern: repostal's tokeniser rules (native/repostal/src/
 tokenize.rs) as two Oniguruma regexes, which the client runs on raw text with a tokenizers
 `Split` pre-tokenizer before handing the words to the model's unchanged tokenizer. The
 check encodes the test sets with the package's own code and with the training path
@@ -25,12 +25,12 @@ import yaml
 from tokenizers import Tokenizer
 from transformers import AutoConfig, AutoTokenizer
 
-from repostal_eval import HELDOUT, load_set
+from .eval import HELDOUT, load_set
 
 from . import REPO
-from .data import encode_pieces, pieces
+from .data.loader import encode_pieces, pieces
 
-sys.path.insert(0, os.path.join(REPO, "python", "src"))
+sys.path.insert(0, os.path.join(os.path.dirname(REPO), "src"))
 from repostal.bundle import FORMAT  # noqa: E402  the package's own code is what gets checked
 from repostal.encode import Encoder  # noqa: E402
 

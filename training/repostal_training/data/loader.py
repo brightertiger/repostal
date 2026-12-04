@@ -16,7 +16,7 @@ import repostal_py
 from torch.utils.data import IterableDataset, get_worker_info
 from transformers import DataCollatorForTokenClassification
 
-from . import REPO
+from .. import REPO
 
 
 def pieces(text):

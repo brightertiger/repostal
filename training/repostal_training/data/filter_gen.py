@@ -1,6 +1,6 @@
 """Filter the data generator's training shards (licence and real-address-set leak).
 
-python prep/filter_gen.py GEN_OUT_DIR WORK_DIR OUT_DIR REAL_RAW.jsonl   (datagen's venv: h3, pyarrow)
+python -m repostal_training.data.filter_gen GEN_OUT_DIR WORK_DIR OUT_DIR REAL_RAW.jsonl   (datagen's venv: h3, pyarrow)
 
 Drops every line whose provenance licence is LicenseRef-Proprietary, and every line
 whose record is in the real-address test set (REAL_RAW.jsonl: the set's
@@ -9,7 +9,7 @@ overture_raw.jsonl, rows {id, lat, lon}) or lies in one of its H3 resolution-5 c
 WORK/tables/places.tsv).
 Writes OUT_DIR/all/train-wK-NNN.tsv.gz (kept training lines), OUT_DIR/noplaces/...
 (the same without overture-places lines) and OUT_DIR/filter.json (counts). The
-generator's held-out lines become the fresh test set in prep/build_sets.py
+generator's held-out lines become the fresh test set in repostal_training.data.build_sets
 (same licence filter).
 """
 import collections
