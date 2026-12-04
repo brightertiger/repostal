@@ -11,7 +11,7 @@ from .parser import Parser
 from .results import Component, Parsed
 
 __all__ = ["Component", "Parsed", "Parser", "parse"]
-__version__ = "0.1.1"
+__version__ = "0.2.0"
 
 
 @cache

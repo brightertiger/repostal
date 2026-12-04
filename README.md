@@ -1,6 +1,7 @@
 # repostal
 
 [![PyPI](https://img.shields.io/pypi/v/repostal)](https://pypi.org/project/repostal/)
+[![npm](https://img.shields.io/npm/v/repostal)](https://www.npmjs.com/package/repostal)
 [![test](https://github.com/brightertiger/repostal/actions/workflows/test.yml/badge.svg)](https://github.com/brightertiger/repostal/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/brightertiger/repostal/blob/main/LICENSE)
 [![repostal-small](https://img.shields.io/badge/Hugging%20Face-repostal--small-yellow)](https://huggingface.co/brightertiger/repostal-small)
@@ -53,6 +54,27 @@ repostal parse "221B Baker Street, London"
 repostal parse --model large < addresses.txt   # one address per line in, JSON lines out
 repostal download [small|large]                # prints the cached model directory
 ```
+
+## JavaScript
+
+```
+npm install repostal
+```
+
+```js
+import { Parser } from "repostal";
+
+const parser = await Parser.load();            // or Parser.load("large"), or a bundle directory
+const r = await parser.parse("221B Baker Street, London NW1 6XE, UK");
+r.toDict();      // { house_number: "221B", road: "Baker Street", city: "London", ... }
+await parser.parseBatch(texts);
+```
+
+The npm package (Node.js 20 or later, source in [js/](https://github.com/brightertiger/repostal/tree/main/js))
+runs the same models at the same pinned revisions and gives the same components, with
+`start` and `end` in code points as in Python. It uses the same Hugging Face Hub cache, so
+Python and JavaScript share one copy of a model. `npx repostal parse ...` and
+`npx repostal download ...` work as the Python command does.
 
 ## Results
 

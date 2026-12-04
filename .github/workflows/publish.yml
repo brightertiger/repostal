@@ -1,7 +1,9 @@
 name: publish
 
-# Off until the repository variable PYPI_TRUSTED_PUBLISHING is "true" (set it once the PyPI Trusted Publisher exists).
-# Builds the package and publishes it to PyPI by Trusted Publishing on a version tag (v0.1.0).
+# On a version tag (v0.2.0), publishes the Python package to PyPI and the JavaScript package
+# (js/) to npm, both by Trusted Publishing. Each job is off until its repository variable is
+# "true": PYPI_TRUSTED_PUBLISHING once the PyPI Trusted Publisher exists,
+# NPM_TRUSTED_PUBLISHING once the npm Trusted Publisher exists.
 on:
   push:
     tags: ["v*"]
@@ -41,3 +43,28 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+
+  npm:
+    if: vars.NPM_TRUSTED_PUBLISHING == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/repostal
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: js
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"  # npm 11.5 or later, for Trusted Publishing
+          registry-url: https://registry.npmjs.org
+      - name: tag matches the package version
+        run: |
+          v=$(node -p "require('./package.json').version")
+          test "v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, package $v"; exit 1; }
+      - run: npm ci
+      - run: npm publish --provenance --access public

@@ -26,6 +26,26 @@ jobs:
       # the behaviour test on the default model, downloaded from the Hugging Face Hub
       - run: pytest
 
+  js:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22", "24"]
+    defaults:
+      run:
+        working-directory: js
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: js/package-lock.json
+      - run: npm ci
+      # the behaviour test on the default model, downloaded from the Hugging Face Hub
+      - run: npm test
+
   training:
     # the parts of training/ that need no torch: the scorer and the Rust word splitter
     runs-on: ubuntu-latest

@@ -4,6 +4,20 @@ All notable changes to the `repostal` package. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-04
+
+### Added
+
+- The JavaScript package `repostal` on npm (folder `js/`, Node.js 20 or later):
+  `Parser.load`, `parse`, `parseBatch`, `parse(text)` and the `repostal` command, on the
+  same models at the same pinned revisions. Components, spans (in code points) and labels
+  are identical to the Python package's; scores agree to 1e-4. Models are cached in the
+  standard Hugging Face Hub folder that Python uses.
+- CI tests the JavaScript package on Node.js 22 and 24; the publish workflow can publish it
+  to npm with provenance.
+
+No change to the Python package's parsing.
+
 ## [0.1.1] - 2026-12-04
 
 ### Changed
@@ -29,5 +43,6 @@ as 0.1.0.
   command line (`parse`, `download`), and two models on the Hugging Face Hub,
   `repostal-small` (default) and `repostal-large`, at pinned revisions.
 
+[0.2.0]: https://github.com/brightertiger/repostal/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/brightertiger/repostal/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/brightertiger/repostal/releases/tag/v0.1.0
