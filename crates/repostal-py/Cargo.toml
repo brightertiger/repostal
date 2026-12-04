@@ -1,0 +1,14 @@
+[package]
+name = "repostal-py"
+version = "0.0.1"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+name = "repostal_py"
+crate-type = ["cdylib"]
+
+[dependencies]
+repostal = { path = "../repostal" }
+pyo3 = { version = "0.22", features = ["extension-module"] }

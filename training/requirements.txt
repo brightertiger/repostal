@@ -1,0 +1,16 @@
+# Pinned to the environments the 2026-12-03 GPU run used. Training packages are the
+# GPU machine's versions (pip freeze in its venv). torch is 2.15.0 there and 2.15.0+cpu
+# on the CPU machine that exported and evaluated; onnx and onnxruntime are that machine's.
+lightning==2.6.6
+numpy==2.5.5
+onnx==1.23.2
+onnxruntime==1.32.0
+PyYAML==6.0.4
+torch==2.15.0
+torchmetrics==1.9.0
+transformers==5.25.1
+# not imported directly; the tokenizers of the configured models need them
+# (protobuf and sentencepiece: the CPU machine's versions)
+protobuf==7.36.2
+sentencepiece==0.2.3
+tokenizers==0.23.3

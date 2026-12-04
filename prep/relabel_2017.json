@@ -1,0 +1,277 @@
+{
+ "evidence": {
+  "ae|city": {
+   "action": "drop",
+   "same": 0.75,
+   "tokens": 84,
+   "top_other": "state",
+   "top_other_share": 0.19
+  },
+  "ae|state": {
+   "action": "drop",
+   "same": 0.787,
+   "tokens": 61,
+   "top_other": "city",
+   "top_other_share": 0.213
+  },
+  "af|state_district": {
+   "action": "drop",
+   "same": 0.619,
+   "tokens": 160,
+   "top_other": "city",
+   "top_other_share": 0.325
+  },
+  "au|suburb": {
+   "action": "drop",
+   "same": 0.46,
+   "tokens": 50,
+   "top_other": "city",
+   "top_other_share": 0.54
+  },
+  "ax|state": {
+   "action": "drop",
+   "same": 0.683,
+   "tokens": 41,
+   "top_other": "city",
+   "top_other_share": 0.317
+  },
+  "az|state": {
+   "action": "drop",
+   "same": 0.581,
+   "tokens": 31,
+   "top_other": "city",
+   "top_other_share": 0.419
+  },
+  "bf|state_district": {
+   "action": "drop",
+   "same": 0.718,
+   "tokens": 39,
+   "top_other": "city",
+   "top_other_share": 0.282
+  },
+  "bm|state": {
+   "action": "drop",
+   "same": 0.667,
+   "tokens": 30,
+   "top_other": "island",
+   "top_other_share": 0.2
+  },
+  "cu|state": {
+   "action": "drop",
+   "same": 0.556,
+   "tokens": 45,
+   "top_other": "island",
+   "top_other_share": 0.289
+  },
+  "es|state_district": {
+   "action": "drop",
+   "same": 0.791,
+   "tokens": 263,
+   "top_other": "city",
+   "top_other_share": 0.137
+  },
+  "fi|state_district": {
+   "action": "drop",
+   "same": 0.783,
+   "tokens": 106,
+   "top_other": "state",
+   "top_other_share": 0.217
+  },
+  "gn|city": {
+   "action": "drop",
+   "same": 0.793,
+   "tokens": 58,
+   "top_other": "state",
+   "top_other_share": 0.207
+  },
+  "gr|island": {
+   "action": "drop",
+   "same": 0.75,
+   "tokens": 32,
+   "top_other": "city",
+   "top_other_share": 0.156
+  },
+  "in|state_district": {
+   "action": "drop",
+   "same": 0.743,
+   "tokens": 35,
+   "top_other": "city",
+   "top_other_share": 0.257
+  },
+  "km|state": {
+   "action": "drop",
+   "same": 0.429,
+   "tokens": 35,
+   "top_other": "island",
+   "top_other_share": 0.571
+  },
+  "kr|city": {
+   "action": "drop",
+   "same": 0.799,
+   "tokens": 159,
+   "top_other": "state",
+   "top_other_share": 0.151
+  },
+  "la|city": {
+   "action": "drop",
+   "same": 0.782,
+   "tokens": 1017,
+   "top_other": "state_district",
+   "top_other_share": 0.137
+  },
+  "lb|state": {
+   "action": "relabel to state_district",
+   "same": 0.073,
+   "tokens": 41,
+   "top_other": "state_district",
+   "top_other_share": 0.878
+  },
+  "mu|state": {
+   "action": "drop",
+   "same": 0.771,
+   "tokens": 35,
+   "top_other": "city",
+   "top_other_share": 0.114
+  },
+  "nc|state": {
+   "action": "drop",
+   "same": 0.765,
+   "tokens": 34,
+   "top_other": "island",
+   "top_other_share": 0.147
+  },
+  "pl|state_district": {
+   "action": "drop",
+   "same": 0.609,
+   "tokens": 202,
+   "top_other": "city",
+   "top_other_share": 0.391
+  },
+  "py|road": {
+   "action": "drop",
+   "same": 0.796,
+   "tokens": 49,
+   "top_other": "country",
+   "top_other_share": 0.122
+  },
+  "sh|island": {
+   "action": "drop",
+   "same": 0.642,
+   "tokens": 53,
+   "top_other": "state",
+   "top_other_share": 0.358
+  },
+  "sh|state": {
+   "action": "drop",
+   "same": 0.711,
+   "tokens": 45,
+   "top_other": "island",
+   "top_other_share": 0.289
+  },
+  "tw|state_district": {
+   "action": "drop",
+   "same": 0.48,
+   "tokens": 50,
+   "top_other": "city",
+   "top_other_share": 0.52
+  },
+  "um|country": {
+   "action": "drop",
+   "same": 0.55,
+   "tokens": 40,
+   "top_other": "state",
+   "top_other_share": 0.45
+  },
+  "vn|city": {
+   "action": "drop",
+   "same": 0.692,
+   "tokens": 221,
+   "top_other": "state",
+   "top_other_share": 0.154
+  }
+ },
+ "rules": {
+  "ae": {
+   "city": "DROP",
+   "state": "DROP"
+  },
+  "af": {
+   "state_district": "DROP"
+  },
+  "au": {
+   "suburb": "DROP"
+  },
+  "ax": {
+   "state": "DROP"
+  },
+  "az": {
+   "state": "DROP"
+  },
+  "bf": {
+   "state_district": "DROP"
+  },
+  "bm": {
+   "state": "DROP"
+  },
+  "cu": {
+   "state": "DROP"
+  },
+  "es": {
+   "state_district": "DROP"
+  },
+  "fi": {
+   "state_district": "DROP"
+  },
+  "gn": {
+   "city": "DROP"
+  },
+  "gr": {
+   "island": "DROP"
+  },
+  "in": {
+   "state_district": "DROP"
+  },
+  "km": {
+   "state": "DROP"
+  },
+  "kr": {
+   "city": "DROP"
+  },
+  "la": {
+   "city": "DROP"
+  },
+  "lb": {
+   "state": "state_district"
+  },
+  "mu": {
+   "state": "DROP"
+  },
+  "nc": {
+   "state": "DROP"
+  },
+  "pl": {
+   "state_district": "DROP"
+  },
+  "py": {
+   "road": "DROP"
+  },
+  "sh": {
+   "island": "DROP",
+   "state": "DROP"
+  },
+  "tw": {
+   "state_district": "DROP"
+  },
+  "um": {
+   "country": "DROP"
+  },
+  "vn": {
+   "city": "DROP"
+  }
+ },
+ "thresholds": {
+  "keep": 0.8,
+  "min_tokens": 30,
+  "safe": 0.8
+ }
+}

@@ -1,0 +1,10 @@
+/data/
+/runs*/
+/bundles/
+/target/
+/.venv/
+__pycache__/
+*.pyc
+*.onnx
+*.ckpt
+*.pt

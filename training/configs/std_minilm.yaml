@@ -1,0 +1,35 @@
+# GPU run 2026-12-03: minilm on mix e (published + generated without places at 0.1)
+name: std_minilm
+out: runs_std
+model: microsoft/Multilingual-MiniLM-L12-H384
+sources:
+- name: senzing
+  glob: data/raw/sz_shuf/shard-*.tsv.gz
+  weight: 0.6
+  heldout: true
+- name: ia2017
+  glob: data/raw/ia2017/*.tsv.gz
+  weight: 0.15
+  heldout: true
+  relabel: prep/relabel_2017.json
+- name: generated
+  glob: data/gen_f/noplaces_shuf/shard-*.tsv.gz
+  weight: 0.1
+noise_weights:
+- 0.5
+- 0.3
+- 0.2
+seed: 0
+max_length: 128
+batch_size: 256
+num_workers: 8
+lr: 0.0001
+weight_decay: 0.01
+warmup_steps: 1000
+max_steps: 62000
+precision: bf16-mixed
+val_check_interval: 2000
+val_rows: 2000
+log_every: 50
+gpu_mem_gb: 7
+accumulate: 1

@@ -1,0 +1,61 @@
+"""Find and open a model bundle: a local directory, or a Hugging Face Hub repository that
+huggingface_hub downloads once and caches.
+
+A bundle (format 1) holds `model.onnx`, `tokenizer.json` and `repostal.json`; everything
+model-specific (labels, word pattern, length limit) is read from it, never from code.
+"""
+from __future__ import annotations
+
+import json
+import os
+
+FORMAT = 1
+FILES = ["model.onnx", "tokenizer.json", "repostal.json"]
+
+# Model name -> (Hub repository, pinned commit), so an installed version always runs the
+# same weights.
+MODELS: dict[str, tuple[str, str]] = {
+    "small": ("brightertiger/repostal-small", "5173ecdb70cec3887913b828df8000a1a34dbd53"),
+    "large": ("brightertiger/repostal-large", "7eb0313a81fd16b14ec45a723c96a344713df5fd"),
+}
+DEFAULT = "small"
+
+
+def _is_path(model: str) -> bool:
+    """True for anything that can only be meant as a directory, never a Hub repo id."""
+    return (os.path.isabs(model) or model.startswith((".", "~")) or model.count("/") > 1
+            or "\\" in model)
+
+
+def resolve(model: str | None = None, *, revision: str | None = None,
+            cache_dir: str | None = None) -> str:
+    """Local directory of `model`: a bundle directory, a name in MODELS or a Hub repo id."""
+    model = model or DEFAULT
+    if os.path.isdir(os.path.expanduser(model)):
+        return os.path.expanduser(model)
+    if _is_path(model):
+        raise FileNotFoundError(f"no bundle directory at {model}")
+    repo, pinned = MODELS.get(model, (model, None))
+    if "/" not in repo:
+        raise ValueError(f"{model!r} is not a bundle directory or a known model "
+                         f"({', '.join(MODELS)})")
+    from huggingface_hub import snapshot_download  # only needed for Hub models
+
+    kw = dict(revision=revision or pinned, cache_dir=cache_dir, allow_patterns=FILES)
+    try:  # a complete cached snapshot needs no network
+        path = snapshot_download(repo, local_files_only=True, **kw)
+        if all(os.path.isfile(os.path.join(path, f)) for f in FILES):
+            return path
+    except OSError:  # not cached (LocalEntryNotFoundError)
+        pass
+    return snapshot_download(repo, **kw)  # downloads, or repairs a partial snapshot
+
+
+def read_meta(path: str) -> dict:
+    """The bundle's repostal.json, after checking its format number."""
+    with open(os.path.join(path, "repostal.json"), encoding="utf-8") as f:
+        meta = json.load(f)
+    if meta.get("format") != FORMAT:
+        raise ValueError(f"{path}: bundle format {meta.get('format')!r}, this repostal reads "
+                         f"format {FORMAT}; upgrade repostal or use a matching bundle")
+    return meta
