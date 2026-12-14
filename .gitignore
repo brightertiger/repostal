@@ -21,3 +21,6 @@ node_modules/
 *.onnx
 *.ckpt
 *.pt
+
+# docs build
+/site/

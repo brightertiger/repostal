@@ -7,6 +7,8 @@
 [![repostal-small](https://img.shields.io/badge/Hugging%20Face-repostal--small-yellow)](https://huggingface.co/brightertiger/repostal-small)
 [![repostal-large](https://img.shields.io/badge/Hugging%20Face-repostal--large-yellow)](https://huggingface.co/brightertiger/repostal-large)
 
+Documentation: <https://brightertiger.github.io/repostal/>
+
 Address parser: text in, labelled address parts out (house number, road, unit, postcode,
 city, state, country, ...), in many languages and scripts, robust to typos and missing
 commas. A small transformer runs on CPU with ONNX Runtime; no torch. The weights are

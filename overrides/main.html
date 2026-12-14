@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block extrahead %}
+  {{ super() }}
+  {% if page.is_homepage and config.extra.site_verification %}
+  <meta name="google-site-verification" content="{{ config.extra.site_verification }}" />
+  {% endif %}
+  {% if page.is_homepage %}
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareSourceCode",
+    "name": "repostal",
+    "description": "Address parser: text in, labelled address parts out, in many languages and scripts. A small transformer runs on CPU with ONNX Runtime.",
+    "codeRepository": "https://github.com/brightertiger/repostal",
+    "programmingLanguage": "Python",
+    "license": "https://opensource.org/licenses/MIT",
+    "url": "https://brightertiger.github.io/repostal/",
+    "sameAs": [
+      "https://pypi.org/project/repostal/",
+      "https://huggingface.co/brightertiger/repostal-small",
+      "https://huggingface.co/brightertiger/repostal-large"
+    ]
+  }
+  </script>
+  {% endif %}
+{% endblock %}
+
+{# Material emits the Google tag even when the property is empty; skip it then. #}
+{% block analytics %}
+  {% if config.extra.analytics and config.extra.analytics.property %}
+    {{ super() }}
+  {% endif %}
+{% endblock %}

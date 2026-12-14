@@ -38,6 +38,7 @@ dev = ["pytest", "ruff"]
 
 [project.urls]
 Repository = "https://github.com/brightertiger/repostal"
+Documentation = "https://brightertiger.github.io/repostal/"
 Changelog = "https://github.com/brightertiger/repostal/blob/main/CHANGELOG.md"
 Model = "https://huggingface.co/brightertiger/repostal-small"
 "Large model" = "https://huggingface.co/brightertiger/repostal-large"
