@@ -1,6 +1,23 @@
 {% extends "base.html" %}
+{% block htmltitle %}
+  {% if page.is_homepage %}
+  <title>repostal: multilingual address parser for Python and Node.js</title>
+  {% elif page and page.title and not page.is_homepage %}
+  <title>{{ page.title | striptags }} - {{ config.site_name }}</title>
+  {% else %}
+  <title>{{ config.site_name }}</title>
+  {% endif %}
+{% endblock %}
 {% block extrahead %}
   {{ super() }}
+  {% set og_title = "repostal: multilingual address parser for Python and Node.js" if page.is_homepage else (page.title | striptags ~ " - " ~ config.site_name) %}
+  {% set og_description = page.meta.description if page.meta and page.meta.description else config.site_description %}
+  <meta property="og:title" content="{{ og_title }}" />
+  <meta property="og:description" content="{{ og_description | striptags | trim }}" />
+  <meta property="og:url" content="{{ page.canonical_url }}" />
+  <meta property="og:type" content="{{ 'website' if page.is_homepage else 'article' }}" />
+  <meta property="og:site_name" content="{{ config.site_name }}" />
+  <meta name="twitter:card" content="summary" />
   {% if page.is_homepage and config.extra.site_verification %}
   <meta name="google-site-verification" content="{{ config.extra.site_verification }}" />
   {% endif %}

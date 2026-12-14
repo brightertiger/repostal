@@ -6,6 +6,7 @@
 
 - [Home](https://brightertiger.github.io/repostal/): what it is, install, quick start
 - [Usage](https://brightertiger.github.io/repostal/usage/): results, batches, models, command line, JavaScript
+- [repostal vs libpostal](https://brightertiger.github.io/repostal/libpostal-alternative/): install, accuracy, size and speed compared; when to stay with libpostal; migration
 - [Results](https://brightertiger.github.io/repostal/results/): accuracy numbers
 - [History](https://brightertiger.github.io/repostal/history/): approaches tried and removed before release
 

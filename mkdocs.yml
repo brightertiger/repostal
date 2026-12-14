@@ -57,6 +57,7 @@ nav:
   - Home: index.md
   - Usage: usage.md
   - Results: results.md
+  - repostal vs libpostal: libpostal-alternative.md
   - History: history.md
   - Model cards:
       - repostal-small: model-cards/repostal-small.md
