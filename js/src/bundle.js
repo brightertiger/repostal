@@ -14,8 +14,8 @@ export const FILES = ["model.onnx", "tokenizer.json", "repostal.json"];
 /** Model name -> [Hub repository, pinned commit], so an installed version always runs the
  * same weights. Keep equal to MODELS in src/repostal/bundle.py. */
 export const MODELS = {
-  small: ["brightertiger/repostal-small", "5173ecdb70cec3887913b828df8000a1a34dbd53"],
-  large: ["brightertiger/repostal-large", "7eb0313a81fd16b14ec45a723c96a344713df5fd"],
+  small: ["brightertiger/repostal-small", "093e05465baa3fb4f2946f292c93eaeb514a3324"],
+  large: ["brightertiger/repostal-large", "c3369ee0472d7f495b1efba51ec56cb45ce9fbf0"],
 };
 export const DEFAULT = "small";
 
@@ -74,6 +74,9 @@ export async function resolve(model, { revision, cacheDir, localFilesOnly = fals
   }
   let file;
   for (const path of FILES) file = await downloadFileToCacheDir({ repo, path, revision, cacheDir });
+  // Also fetched, not read: config.json is the file the Hub counts downloads by. A
+  // repository or revision without it still loads.
+  await downloadFileToCacheDir({ repo, path: "config.json", revision, cacheDir }).catch(() => {});
   return dirname(file);
 }
 

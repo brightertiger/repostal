@@ -1,6 +1,6 @@
 {
   "name": "repostal",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Address parser: text in, labelled address parts out (ONNX Runtime on CPU)",
   "keywords": [
     "address",
@@ -16,7 +16,7 @@
     "url": "git+https://github.com/brightertiger/repostal.git",
     "directory": "js"
   },
-  "homepage": "https://github.com/brightertiger/repostal#readme",
+  "homepage": "https://brightertiger.github.io/repostal/",
   "bugs": "https://github.com/brightertiger/repostal/issues",
   "type": "module",
   "exports": {

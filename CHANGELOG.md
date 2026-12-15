@@ -4,6 +4,16 @@ All notable changes to the `repostal` package. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-15
+
+### Changed
+
+- Both packages now also fetch `config.json` from the model repository, the file the
+  Hugging Face Hub counts model downloads by. Nothing reads it.
+- The pinned model revisions moved to the commits that add that file. The weights are
+  unchanged, so results are unchanged.
+- The package links point to the documentation site.
+
 ## [0.2.0] - 2026-12-04
 
 ### Added
@@ -50,6 +60,7 @@ as 0.1.0.
   command line (`parse`, `download`), and two models on the Hugging Face Hub,
   `repostal-small` (default) and `repostal-large`, at pinned revisions.
 
+[0.2.1]: https://github.com/brightertiger/repostal/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/brightertiger/repostal/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/brightertiger/repostal/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/brightertiger/repostal/releases/tag/v0.1.0

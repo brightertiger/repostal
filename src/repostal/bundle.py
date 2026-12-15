@@ -11,12 +11,14 @@ import os
 
 FORMAT = 1
 FILES = ["model.onnx", "tokenizer.json", "repostal.json"]
+# Also fetched from the Hub, not read: config.json is the file the Hub counts downloads by.
+HUB_FILES = FILES + ["config.json"]
 
 # Model name -> (Hub repository, pinned commit), so an installed version always runs the
 # same weights.
 MODELS: dict[str, tuple[str, str]] = {
-    "small": ("brightertiger/repostal-small", "5173ecdb70cec3887913b828df8000a1a34dbd53"),
-    "large": ("brightertiger/repostal-large", "7eb0313a81fd16b14ec45a723c96a344713df5fd"),
+    "small": ("brightertiger/repostal-small", "093e05465baa3fb4f2946f292c93eaeb514a3324"),
+    "large": ("brightertiger/repostal-large", "c3369ee0472d7f495b1efba51ec56cb45ce9fbf0"),
 }
 DEFAULT = "small"
 
@@ -45,7 +47,7 @@ def resolve(model: str | None = None, *, revision: str | None = None,
     from huggingface_hub import snapshot_download  # only needed for Hub models
     from huggingface_hub.utils import LocalEntryNotFoundError
 
-    kw = dict(revision=revision or pinned, cache_dir=cache_dir, allow_patterns=FILES)
+    kw = dict(revision=revision or pinned, cache_dir=cache_dir, allow_patterns=HUB_FILES)
     try:  # a complete cached snapshot needs no network
         path = snapshot_download(repo, local_files_only=True, **kw)
         if all(os.path.isfile(os.path.join(path, f)) for f in FILES):
