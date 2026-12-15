@@ -1,13 +1,20 @@
 {
   "name": "repostal",
-  "version": "0.2.1",
-  "description": "Address parser: text in, labelled address parts out (ONNX Runtime on CPU)",
+  "version": "0.2.2",
+  "description": "Multilingual address parser you can npm install: free-form text in, labelled parts out, with libpostal's label set (ONNX Runtime on CPU, no C build)",
   "keywords": [
     "address",
     "parser",
     "geocoding",
     "multilingual",
-    "onnx"
+    "onnx",
+    "libpostal",
+    "address-parser",
+    "address-parsing",
+    "nlp",
+    "postal-address",
+    "street-address",
+    "nodejs"
   ],
   "license": "MIT",
   "author": "Ujjwal Singh Rao",

@@ -3,7 +3,9 @@
 Address parser for Node.js: text in, labelled address parts out (house number, road,
 unit, postcode, city, state, country, ...), in many languages and scripts, robust to typos
 and missing commas. A small transformer runs on CPU with ONNX Runtime. The weights are
-downloaded from the Hugging Face Hub on first use and cached.
+downloaded from the Hugging Face Hub on first use and cached. It emits the same labels as
+libpostal's parser and installs with npm, without building a C library or downloading
+libpostal's ~2 GB of data.
 
 This is the JavaScript package of [repostal](https://github.com/brightertiger/repostal).
 It runs the same models at the same pinned revisions as the Python package and gives the

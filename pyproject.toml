@@ -5,12 +5,12 @@ build-backend = "hatchling.build"
 [project]
 name = "repostal"
 dynamic = ["version"]
-description = "Address parser: text in, labelled address parts out (ONNX Runtime on CPU)"
+description = "Multilingual address parser you can pip install: free-form text in, labelled parts out, with libpostal's label set (ONNX Runtime on CPU, no C build)"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{name = "Ujjwal Singh Rao"}]
-keywords = ["address", "parser", "geocoding", "multilingual", "onnx"]
+keywords = ["address", "parser", "geocoding", "multilingual", "onnx", "libpostal", "address-parser", "address-parsing", "nlp", "postal-address", "street-address"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
@@ -37,9 +37,11 @@ dependencies = [
 dev = ["pytest", "ruff"]
 
 [project.urls]
+Homepage = "https://brightertiger.github.io/repostal/"
 Repository = "https://github.com/brightertiger/repostal"
 Documentation = "https://brightertiger.github.io/repostal/"
 Changelog = "https://github.com/brightertiger/repostal/blob/main/CHANGELOG.md"
+Issues = "https://github.com/brightertiger/repostal/issues"
 Model = "https://huggingface.co/brightertiger/repostal-small"
 "Large model" = "https://huggingface.co/brightertiger/repostal-large"
 
