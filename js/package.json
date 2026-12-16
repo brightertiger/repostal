@@ -1,6 +1,6 @@
 {
   "name": "repostal",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Multilingual address parser you can npm install: free-form text in, labelled parts out, with libpostal's label set (ONNX Runtime on CPU, no C build)",
   "keywords": [
     "address",

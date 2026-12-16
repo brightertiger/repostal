@@ -4,6 +4,16 @@ All notable changes to the `repostal` package. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.3] - 2026-12-16
+
+### Fixed
+
+- `pip install repostal` gave a `Parser()` that failed with
+  `'Tokenizer' object has no attribute 'no_padding'`, because `tokenizers` 1.0.0 reworked its
+  Python API (no `is_pretokenized`, word ids, offsets or standalone pre-tokenizers). The Python
+  package now requires `tokenizers>=0.21.2,<1`. The npm package is unaffected: it uses
+  `tokenizers ^0.23.2`, which already excludes 1.x.
+
 ## [0.2.2] - 2026-12-15
 
 ### Changed
@@ -66,6 +76,7 @@ as 0.1.0.
   command line (`parse`, `download`), and two models on the Hugging Face Hub,
   `repostal-small` (default) and `repostal-large`, at pinned revisions.
 
+[0.2.3]: https://github.com/brightertiger/repostal/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/brightertiger/repostal/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/brightertiger/repostal/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/brightertiger/repostal/compare/v0.1.1...v0.2.0
