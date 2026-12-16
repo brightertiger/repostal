@@ -9,10 +9,10 @@ description: How to parse international addresses in Python without building lib
 You have addresses from several countries and scripts and want labelled parts without compiling a C library. repostal installs with pip, takes no country or language argument, and parses a mixed batch in one call. For a comparison with libpostal, see [repostal vs libpostal](libpostal-alternative.md); this page does not repeat it.
 
 ```
-pip install repostal "tokenizers<1"
+pip install repostal
 ```
 
-The model (82 MB) downloads on first use. The `tokenizers<1` pin works around `repostal` 0.2.2 failing with `'Tokenizer' object has no attribute 'no_padding'` on tokenizers 1.0.0. The output below used tokenizers 0.23.3.
+The model (82 MB) downloads on first use.
 
 ## A mixed batch
 

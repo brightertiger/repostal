@@ -14,9 +14,6 @@ pip install repostal pandas
 
 The model (82 MB) downloads on first use and is cached.
 
-!!! note
-    With `tokenizers` 1.0.0, `repostal` 0.2.2 fails on `Parser()` with `AttributeError: 'Tokenizer' object has no attribute 'no_padding'`. Until that is fixed, install `"tokenizers<1"` as well. The output below was produced with tokenizers 0.23.3.
-
 ## Sample data
 
 Rows written the way real sheets are: different separators, missing commas, mixed case.

@@ -9,10 +9,10 @@ description: How to match or deduplicate customer records by address in Python. 
 Two tables hold the same customers, but the addresses are written differently, so an exact string join finds nothing. This page parses both columns with repostal, builds a key from normalised parts, and joins on it.
 
 ```
-pip install repostal pandas "tokenizers<1"
+pip install repostal pandas
 ```
 
-The model (82 MB) downloads on first use. The `tokenizers<1` pin works around `repostal` 0.2.2 failing on tokenizers 1.0.0; the output below used 0.23.3.
+The model (82 MB) downloads on first use.
 
 ## Two tables, addresses written differently
 
@@ -122,15 +122,14 @@ matched[["id", "name", "invoice", "address_crm", "address_bill"]]
 1  350 Fifth Avenue New York NY 10118
 ```
 
-Two of four invoices matched, across different spellings of street, case and spacing of the postcode.
-
+Two of four invoices matched despite different street spellings, case and postcode spacing.
 ## Look at what did not match
 
 The two unmatched invoices are b103 and b104. b104 has no counterpart in the CRM table. `b103` is the Rome customer `c3`, missed because of the parse error above. Review unmatched rows by hand; a match key never replaces that.
 
 ## Deduplicate inside one table
 
-The same key finds repeats. Here the two tables are stacked so the repeats show.
+The same key finds repeats. Here the two tables are stacked.
 
 ```python
 dups = pd.concat([crm_p[["id", "address", "key"]], bill_p[["invoice", "address", "key"]].rename(columns={"invoice": "id"})])
