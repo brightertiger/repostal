@@ -56,6 +56,10 @@ extra:
 nav:
   - Home: index.md
   - Usage: usage.md
+  - Tutorials:
+      - Split an address column in pandas: split-address-column-pandas.md
+      - Parse international addresses: parse-international-addresses-python.md
+      - Match records by address: match-deduplicate-records-by-address.md
   - Results: results.md
   - repostal vs libpostal: libpostal-alternative.md
   - History: history.md

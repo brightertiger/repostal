@@ -40,6 +40,12 @@ parser.labels    # label names, from the model
 including the separators between them; `score` is the lowest label probability among its
 words. `repostal.parse(text)` is a shortcut on a shared default parser.
 
+## Tutorials
+
+- [Split an address column into street, city, postcode and country in pandas](https://brightertiger.github.io/repostal/split-address-column-pandas/) ([notebook](examples/notebooks/split-address-column-pandas.ipynb))
+- [Parse international addresses in Python without building libpostal](https://brightertiger.github.io/repostal/parse-international-addresses-python/) ([notebook](examples/notebooks/parse-international-addresses-python.ipynb))
+- [Match or deduplicate customer records by address](https://brightertiger.github.io/repostal/match-deduplicate-records-by-address/) ([notebook](examples/notebooks/match-deduplicate-records-by-address.ipynb))
+
 ## Batches and threads
 
 ```python
