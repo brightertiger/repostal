@@ -4,6 +4,15 @@ All notable changes to the `repostal` package. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- `repostal.postal.parser.parse_address(address, language=None, country=None)`, so code
+  written for pypostal switches to repostal by changing one import. It returns the same
+  `(value, label)` pairs in input order. Values are not lower-cased or normalised the way
+  libpostal does, `language` and `country` are ignored, and there is no `expand_address`.
+
 ## [0.2.3] - 2026-12-16
 
 ### Fixed
