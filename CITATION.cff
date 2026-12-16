@@ -10,8 +10,6 @@ abstract: >-
 authors:
   - given-names: Ujjwal Singh
     family-names: Rao
-  - given-names: Ricky
-    family-names: Singh
 license: MIT
 repository-code: 'https://github.com/brightertiger/repostal'
 url: 'https://brightertiger.github.io/repostal/'
