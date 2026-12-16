@@ -12,9 +12,10 @@ downloaded from the Hugging Face Hub on first use and cached.
 pip install repostal
 ```
 
-The Python package is on [PyPI](https://pypi.org/project/repostal/). A JavaScript package
-lives in the repository's `js/` directory; it is not on npm yet, so it is installed from a
-checkout (see [Usage](usage.md#javascript)).
+The Python package is on [PyPI](https://pypi.org/project/repostal/). The JavaScript package
+is on [npm](https://www.npmjs.com/package/repostal): `npm install repostal`, Node.js 22 or
+later (see [Usage](usage.md#javascript) and
+[parse addresses in Node.js](parse-addresses-nodejs.md)).
 
 ## Quick start
 
