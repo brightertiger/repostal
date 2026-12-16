@@ -32,6 +32,14 @@ repostal.Parser("large").parse("221B Baker Street, London NW1 6XE, UK").to_dict(
 `repostal.json`) and caches it. The files are a repostal bundle (format 1); they are not
 a `transformers` checkpoint.
 
+## Tutorials
+
+Step-by-step guides. Each has a notebook that opens in Colab.
+
+- [Split an address column into street, city, postcode and country in pandas](https://brightertiger.github.io/repostal/split-address-column-pandas/) ([notebook](https://colab.research.google.com/github/brightertiger/repostal/blob/main/examples/notebooks/split-address-column-pandas.ipynb))
+- [Parse international addresses in Python without building libpostal](https://brightertiger.github.io/repostal/parse-international-addresses-python/) ([notebook](https://colab.research.google.com/github/brightertiger/repostal/blob/main/examples/notebooks/parse-international-addresses-python.ipynb))
+- [Match or deduplicate customer records by address](https://brightertiger.github.io/repostal/match-deduplicate-records-by-address/) ([notebook](https://colab.research.google.com/github/brightertiger/repostal/blob/main/examples/notebooks/match-deduplicate-records-by-address.ipynb))
+
 ## Results
 
 This bundle through the package (`repostal.Parser("large").parse`, one address per
