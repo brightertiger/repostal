@@ -75,6 +75,7 @@ footprint, lists what libpostal does that repostal does not, and shows how to mi
 - [repostal-small](https://huggingface.co/brightertiger/repostal-small) on Hugging Face (default)
 - [repostal-large](https://huggingface.co/brightertiger/repostal-large) on Hugging Face
 - [Results](results.md) and [history](history.md)
+- [Preprint: Where Is This Place?](https://doi.org/10.5281/zenodo.25302722), with Ricky Singh, on Zenodo
 
 Code is MIT. Weights are CC-BY-4.0, with attribution to OpenStreetMap contributors,
 OpenAddresses, GeoNames, libpostal and Senzing.

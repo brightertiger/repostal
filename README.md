@@ -144,3 +144,18 @@ Everything that makes the models (data preparation, training, export, pruning, b
 and scoring) is in [training/](https://github.com/brightertiger/repostal/tree/main/training);
 start with its README. [docs/](https://github.com/brightertiger/repostal/tree/main/docs)
 has the full results, the project's history and the models' Hub cards.
+
+## Citing
+
+The evaluation of repostal and Thereabouts is a preprint, [Where Is This Place?](https://doi.org/10.5281/zenodo.25302722), by Ujjwal Singh Rao and Ricky Singh, archived on Zenodo under DOI [10.5281/zenodo.25302722](https://doi.org/10.5281/zenodo.25302722), which always resolves to the latest version. Cite it for the results; `CITATION.cff` has the software entry.
+
+```bibtex
+@misc{rao2026whereisthisplace,
+  author       = {Rao, Ujjwal Singh and Singh, Ricky},
+  title        = {Where Is This Place? Evaluating repostal and Thereabouts, Offline Libraries for Address Parsing and Place Lookup},
+  year         = {2026},
+  howpublished = {Preprint, Zenodo},
+  doi          = {10.5281/zenodo.25302722},
+  url          = {https://doi.org/10.5281/zenodo.25302722}
+}
+```
