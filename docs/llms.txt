@@ -9,6 +9,8 @@
 - [repostal vs libpostal](https://brightertiger.github.io/repostal/libpostal-alternative/): install, accuracy, size and speed compared; when to stay with libpostal; migration
 - [Split an address column into street, city, postcode and country in pandas](https://brightertiger.github.io/repostal/split-address-column-pandas/): parse a free-text column and add one column per part
 - [Parse international addresses in Python without building libpostal](https://brightertiger.github.io/repostal/parse-international-addresses-python/): one batch, many countries and scripts
+- [Parse international addresses in Node.js without building libpostal](https://brightertiger.github.io/repostal/parse-addresses-nodejs/): one npm-installed parser, many countries and scripts
+- [Split an address column in a CSV file with Node.js](https://brightertiger.github.io/repostal/split-address-csv-nodejs/): read a CSV, parse the address column in a batch, write one column per part
 - [Match or deduplicate customer records by address](https://brightertiger.github.io/repostal/match-deduplicate-records-by-address/): join two tables on parsed, normalised parts
 - [Results](https://brightertiger.github.io/repostal/results/): accuracy numbers
 - [History](https://brightertiger.github.io/repostal/history/): approaches tried and removed before release

@@ -44,6 +44,8 @@ words. `repostal.parse(text)` is a shortcut on a shared default parser.
 
 - [Split an address column into street, city, postcode and country in pandas](https://brightertiger.github.io/repostal/split-address-column-pandas/) ([notebook](examples/notebooks/split-address-column-pandas.ipynb))
 - [Parse international addresses in Python without building libpostal](https://brightertiger.github.io/repostal/parse-international-addresses-python/) ([notebook](examples/notebooks/parse-international-addresses-python.ipynb))
+- [Parse international addresses in Node.js without building libpostal](https://brightertiger.github.io/repostal/parse-addresses-nodejs/) ([script](examples/node/parse-addresses.mjs))
+- [Split an address column in a CSV file with Node.js](https://brightertiger.github.io/repostal/split-address-csv-nodejs/) ([script](examples/node/split-address-csv.mjs))
 - [Match or deduplicate customer records by address](https://brightertiger.github.io/repostal/match-deduplicate-records-by-address/) ([notebook](examples/notebooks/match-deduplicate-records-by-address.ipynb))
 
 ## Batches and threads
