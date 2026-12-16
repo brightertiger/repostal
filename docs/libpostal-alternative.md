@@ -122,6 +122,29 @@ for c in r.components:   # label, value, start, end, score, in text order
 Differences to expect: `to_dict()` keeps the first component of a repeated label,
 whereas the dict comprehension above keeps the last, so use `r.components` if you need all
 of them. Each repostal component also carries character offsets (`value` is always
-`text[start:end]`) and a confidence score. The parser has no `language` or `country`
-arguments. Create one `Parser` and reuse it; the same instance can be shared across threads. See [Usage](usage.md) for the rest of the
+`text[start:end]`) and a confidence score. `Parser.parse` has no `language` or `country`
+arguments (the pypostal-style function [below](#switching-from-pypostal) accepts and ignores them). Create one `Parser` and reuse it; the same instance can be shared across threads. See [Usage](usage.md) for the rest of the
 API.
+
+## Switching from pypostal
+
+For code that only calls `parse_address`, change one import:
+
+```python
+from postal.parser import parse_address             # before
+from repostal.postal.parser import parse_address   # after
+```
+
+Same: the call `parse_address(address, language=None, country=None)`, the return value (a
+list of `(value, label)` tuples in the order the parts appear, repeated labels kept) and
+the label set.
+
+Different:
+
+- Values are the input's own text. libpostal lower-cases and normalises its output; this
+  does not.
+- `language` and `country` are accepted and ignored.
+- There is no `expand_address`. repostal does not expand addresses.
+- Python 3.9 or later.
+
+Importing the module downloads nothing. The default model loads on the first call.

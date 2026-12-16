@@ -43,6 +43,12 @@ raises `huggingface_hub`'s `LocalEntryNotFoundError` (a `FileNotFoundError`). Ea
 version pins the Hub revision of both models, so an installed version always runs the same
 weights.
 
+## Coming from pypostal
+
+`from repostal.postal.parser import parse_address` gives pypostal's call and return shape
+(a list of `(value, label)` pairs). Values are not normalised and `language` and `country`
+are ignored. See [repostal vs libpostal](libpostal-alternative.md#switching-from-pypostal).
+
 ## Command line
 
 ```

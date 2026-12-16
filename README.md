@@ -59,6 +59,13 @@ available to the process). Each address runs alone, so a result never depends on
 rest of the list, and `parse_batch(texts)` equals `[parse(t) for t in texts]`. One
 `Parser` can be shared across threads.
 
+## Coming from pypostal
+
+Change `from postal.parser import parse_address` to
+`from repostal.postal.parser import parse_address`. Same call, `(value, label)` pairs and
+labels; values are not lower-cased or normalised, `language` and `country` are ignored, and
+there is no `expand_address`.
+
 ## Command line
 
 ```
