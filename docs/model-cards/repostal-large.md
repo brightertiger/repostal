@@ -38,6 +38,8 @@ Step-by-step guides. Each has a notebook that opens in Colab.
 
 - [Split an address column into street, city, postcode and country in pandas](https://brightertiger.github.io/repostal/split-address-column-pandas/) ([notebook](https://colab.research.google.com/github/brightertiger/repostal/blob/main/examples/notebooks/split-address-column-pandas.ipynb))
 - [Parse international addresses in Python without building libpostal](https://brightertiger.github.io/repostal/parse-international-addresses-python/) ([notebook](https://colab.research.google.com/github/brightertiger/repostal/blob/main/examples/notebooks/parse-international-addresses-python.ipynb))
+- [Parse international addresses in Node.js without building libpostal](https://brightertiger.github.io/repostal/parse-addresses-nodejs/) ([script](https://github.com/brightertiger/repostal/blob/main/examples/node/parse-addresses.mjs))
+- [Split an address column in a CSV file with Node.js](https://brightertiger.github.io/repostal/split-address-csv-nodejs/) ([script](https://github.com/brightertiger/repostal/blob/main/examples/node/split-address-csv.mjs))
 - [Match or deduplicate customer records by address](https://brightertiger.github.io/repostal/match-deduplicate-records-by-address/) ([notebook](https://colab.research.google.com/github/brightertiger/repostal/blob/main/examples/notebooks/match-deduplicate-records-by-address.ipynb))
 
 ## Results

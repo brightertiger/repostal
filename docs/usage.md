@@ -53,11 +53,10 @@ repostal download [small|large]                # prints the cached model directo
 
 ## JavaScript
 
-The JavaScript package is in the [`js/` directory](https://github.com/brightertiger/repostal/tree/main/js) of the repository. It is not on the npm registry yet, so install it from a checkout:
+The JavaScript package is on [npm](https://www.npmjs.com/package/repostal) and needs Node.js 22 or later. Its source is in the [`js/` directory](https://github.com/brightertiger/repostal/tree/main/js) of the repository.
 
 ```
-git clone https://github.com/brightertiger/repostal
-npm install ./repostal/js
+npm install repostal
 ```
 
 ```js
