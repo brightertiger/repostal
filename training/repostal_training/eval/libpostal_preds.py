@@ -6,8 +6,9 @@ Stdlib + postal only, so it runs in any venv with the `postal` binding: one buil
 libpostal's default model and one on its Senzing model give the two baselines. No
 language or country hints are passed (our models get none either).
 
-Mapping: libpostal returns normalised component strings. We casefold the letters, digits
-and marks of the input text and of the components, align the two character sequences
+Mapping: libpostal returns normalised component strings, composed (NFC) even when the
+input is not. We compose and casefold the letters, digits and marks of each input word and
+of the components, align the two character sequences
 (identical in the common case, difflib otherwise) and give each of our words the
 majority label of its characters. A word with no aligned character gets no label.
 Writes OUT_DIR/{set}.jsonl (one list of label names or null per row; real.jsonl: the
@@ -35,13 +36,13 @@ def align(text, words, comps):
     owner = []  # word index per character of T
     tchars = []
     for wi, (s, e) in enumerate(words):
-        for c in tb[s:e].decode("utf-8", "replace"):
+        for c in unicodedata.normalize("NFC", tb[s:e].decode("utf-8", "replace")):
             if keep(c):
                 for k in c.casefold():
                     tchars.append(k); owner.append(wi)
     lchars, llab = [], []
     for v, lab in comps:
-        for c in v:
+        for c in unicodedata.normalize("NFC", v):
             if keep(c):
                 for k in c.casefold():
                     lchars.append(k); llab.append(lab)

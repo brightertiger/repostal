@@ -14,3 +14,5 @@ transformers==5.25.1
 protobuf==7.36.2
 sentencepiece==0.2.3
 tokenizers==0.23.3
+# data preparation (sample_pool, build_splits)
+xxhash==4.1.0

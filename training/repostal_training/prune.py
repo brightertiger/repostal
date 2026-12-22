@@ -10,7 +10,8 @@ noise, repostal's words, the model's tokenizer with is_split_into_words), plus e
 or special token, every
 single-character piece (with or without the word-start marker), the byte-fallback pieces
 and, with --top N, the N most likely pieces (Unigram: by score; BPE: the lowest ids). The
-counted pieces are cached in OUT_DIR/seen.npy, so another --top reuses them.
+counted pieces are cached in OUT_DIR/seen.npy, so another --top reuses them; seen.json holds
+what they were counted from (lines, tokenizer, source files), and a difference counts again.
 - Unigram: dropping pieces never changes the best segmentation of a text whose pieces are
   all kept, so such text encodes exactly as before.
 - BPE: the two parts of every merge whose result is kept are kept too (to a fixed point),
@@ -27,6 +28,7 @@ equal on less than 99.9 % of all rows.
 import argparse
 import collections
 import glob
+import hashlib
 import json
 import os
 import shutil
@@ -91,6 +93,26 @@ def seen_pieces(tok, size, lines):
     return seen
 
 
+def cached_pieces(tok, hf_dir, out, size, lines):
+    """seen_pieces, reused from OUT_DIR when it was counted from the same inputs."""
+    files = [p for pattern in TRAIN for p in sorted(glob.glob(os.path.join(REPO, pattern)))]
+    with open(os.path.join(hf_dir, "tokenizer.json"), "rb") as f:
+        sha = hashlib.sha256(f.read()).hexdigest()
+    key = {"lines_per_source": lines, "tokenizer_sha256": sha, "vocab": size, "noise": list(NOISE),
+           "sources": [[os.path.relpath(p, REPO), os.path.getsize(p)] for p in files]}
+    cache, meta = os.path.join(out, "seen.npy"), os.path.join(out, "seen.json")
+    if os.path.exists(cache):
+        if os.path.exists(meta) and json.load(open(meta)) == key:
+            return np.load(cache)
+        if not files:
+            raise SystemExit(f"{cache} was counted from other inputs, and there is no training text to count again")
+        print(f"{cache} was counted from other (or unrecorded) inputs: counting again", flush=True)
+    seen = seen_pieces(tok, size, lines)
+    np.save(cache, seen)
+    json.dump(key, open(meta, "w"), indent=1)
+    return seen
+
+
 def prune_tokenizer(t, seen, top=0):
     """Remap tokenizer.json `t` in place to the kept pieces; -> kept old ids (sorted)."""
     m = t["model"]
@@ -103,7 +125,10 @@ def prune_tokenizer(t, seen, top=0):
         likely = np.arange(len(vocab))  # roughly the merge order
     else:
         raise SystemExit(f"cannot prune a {m['type']} tokenizer")
-    keep = seen[:len(vocab)].copy()
+    # added tokens can have ids past the model's vocabulary
+    keep = np.zeros(max([len(vocab)] + [a["id"] + 1 for a in t["added_tokens"]]), bool)
+    known = seen[:len(vocab)]
+    keep[:len(known)] = known
     keep[likely[:top]] = True
     for a in t["added_tokens"]:
         keep[a["id"]] = True
@@ -124,10 +149,10 @@ def prune_tokenizer(t, seen, top=0):
     old = np.flatnonzero(keep)
     new = {int(o): n for n, o in enumerate(old)}
     if m["type"] == "Unigram":
-        m["vocab"] = [m["vocab"][o] for o in old]
+        m["vocab"] = [m["vocab"][o] for o in old if o < len(vocab)]
         m["unk_id"] = new[m["unk_id"]]
     else:
-        m["vocab"] = {vocab[o]: n for n, o in enumerate(old)}
+        m["vocab"] = {vocab[o]: n for n, o in enumerate(old) if o < len(vocab)}
     for a in t["added_tokens"]:
         a["id"] = new[a["id"]]
     pp = t["post_processor"]
@@ -144,12 +169,13 @@ def prune(hf_dir, out, lines, top):
     model = AutoModelForTokenClassification.from_pretrained(hf_dir, dtype=torch.float32)
     emb = model.get_input_embeddings()
     os.makedirs(out, exist_ok=True)
-    cache = os.path.join(out, "seen.npy")  # delete it to count again
-    seen = np.load(cache) if os.path.exists(cache) else seen_pieces(tok, emb.num_embeddings, lines)
-    np.save(cache, seen)
+    seen = cached_pieces(tok, hf_dir, out, emb.num_embeddings, lines)
     old = prune_tokenizer(t, seen, top)
     new = {int(o): n for n, o in enumerate(old)}
-    emb.weight = torch.nn.Parameter(emb.weight.data[torch.as_tensor(old)].clone())
+    w = emb.weight.data
+    if old[-1] >= len(w):  # an added token the model has no row for: give it zeros
+        w = torch.cat([w, w.new_zeros(int(old[-1]) + 1 - len(w), w.shape[1])])
+    emb.weight = torch.nn.Parameter(w[torch.as_tensor(old)].clone())
     emb.num_embeddings = len(old)
     if emb.padding_idx is not None:
         emb.padding_idx = new[emb.padding_idx]
@@ -170,11 +196,22 @@ def prune(hf_dir, out, lines, top):
             "kept": len(old)}
 
 
+def check_refs(hf_dir, limit):
+    """Stop early when reference predictions (HF_DIR/eval/preds) cover fewer rows than the check."""
+    for s in HELDOUT + ("real",):
+        path = os.path.join(hf_dir, "eval", "preds", f"{s}.jsonl")
+        if os.path.exists(path):
+            have, rows = len(read_preds(path)), len(load_set(s, limit))
+            if have < rows:
+                raise SystemExit(f"{path} has {have} predictions for {rows} rows of {s}: run "
+                                 f"repostal_training.eval.predict again without --limit, or pass --check-limit {have}")
+
+
 def check(hf_dir, out, old, limit, threads=2):
     """Per set and script: rows, encodings equal, predictions equal (see the module text)."""
-    remap = np.full(int(old.max()) + 1, -1)
-    remap[old] = np.arange(len(old))
     tok_a, tok_b = AutoTokenizer.from_pretrained(hf_dir), AutoTokenizer.from_pretrained(out)
+    remap = np.full(max(int(old.max()), *tok_a.get_vocab().values()) + 1, -1)  # -1: dropped
+    remap[old] = np.arange(len(old))
     pa = pb = None
     rep, preds = {}, os.path.join(hf_dir, "eval", "preds")
     for s in HELDOUT + ("real",):
@@ -231,6 +268,7 @@ def main():
     ap.add_argument("--threads", type=int, default=2, help="PyTorch threads for the check")
     a = ap.parse_args()
     report = os.path.join(a.out, "prune.json")
+    check_refs(a.hf_dir, a.check_limit)
     rep = json.load(open(report)) if a.check_only else prune(a.hf_dir, a.out, a.lines, a.top)
     old = np.load(os.path.join(a.out, "kept_ids.npy"))
     print(f"kept {len(old)} pieces", flush=True)

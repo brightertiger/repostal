@@ -1,9 +1,10 @@
 # Results
 
 Test sets: `README.md` ("Prepare data"). Four-field: the share of lines where city,
-state, country and postcode are all right (each exactly the true span or correctly
-absent); strict / ward-lenient (a ward given as city_district also counts). Real: the
-real-address set (30,000 strings), every Overture field present right, strict /
+state, country and postcode are all right (each exactly the true span, by
+word position, or correctly absent); strict / ward-lenient (a ward given as city_district also counts). Real: the
+real-address set (30,000 strings), every Overture field present right (its normalised text
+compared, since the truth has no word positions), strict /
 ward-lenient. Full parse: every word label right.
 
 ## Standard models (GPU run, 2026-12-03)

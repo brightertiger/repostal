@@ -18,7 +18,9 @@ export function isWord(token) {
 }
 
 export class Encoder {
-  /** @param {string} path bundle directory  @param {object} meta its repostal.json */
+  /** The length limit is the truncation length in tokenizer.json; repostal.json's
+   * `max_length` is not read.
+   * @param {string} path bundle directory  @param {object} meta its repostal.json */
   static async load(path, meta) {
     const { Tokenizer } = await runtime();
     const file = join(path, "tokenizer.json");

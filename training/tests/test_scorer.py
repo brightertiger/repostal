@@ -33,6 +33,10 @@ def test_scorer():
     assert s["per_source"]["senzing"]["four_field"] == 1.0 and s["per_source"]["gen-places"]["four_field_lenient"] == 0.5
     assert s["per_cc"]["jp"]["n"] == 2 and s["per_script"]["Han"]["n"] == 2
     assert abs(s["token_acc"] - 8 / 12) < 1e-9
+    # the right text at the wrong words: city and state swapped
+    ny = row(["New", "York", "New", "York"], ["city", "city", "state", "state"], "us", "senzing")
+    swapped = score([ny, ny], [["state", "state", "city", "city"], ["city", "city", "state", "state"]])
+    assert swapped["four_field"] == swapped["four_field_lenient"] == 0.5
     # real-address set: the ward rule (中央区 under Tokyo) and postcode normalisation
     q = {"fields": {"city": "中央区", "postcode": "104-0061"}, "truth": {}}
     raw = [("東京都", "state"), ("中央区", "city_district"), ("1040061", "postcode")]

@@ -7,10 +7,12 @@ put on the row's words.
 - full_parse: every word label right (a None or wrong-length prediction is wrong);
 - token_acc, per-label F1, macro_f1;
 - four_field: every one of city, state, country and postcode is right, each either
-  exactly the gold span or correctly absent (a field's span is the text of the words with
-  that label, joined by a space); every other label is ignored;
+  exactly the gold span or correctly absent (a field's span is the positions of the words
+  with that label, so the right text at another place in the line is wrong); every other
+  label is ignored. The real-address score (repostal_training.eval.real) compares the
+  fields' text instead: its truth has no word positions;
 - four_field_lenient: as four_field, but a gold city that is a ward (it ends in 区, 區,
-  구, -ku or ward; the ward rule of repostal_training.eval.real) also counts when its text was
+  구, -ku or ward; the ward rule of repostal_training.eval.real) also counts when its words were
   predicted as city_district, alone or after the predicted city;
 - breakdowns (n, full_parse, four_field, four_field_lenient) by country, script, source
   (rows that carry one) and noise operation (noisy3 rows; a row counts under each op).
@@ -55,18 +57,19 @@ def script_of(text):
     return "other Indic" if w in INDIC else SCRIPT.get(w, "other")
 
 
-def spans(row, labels):
-    """{label: text of its words joined by a space} for a row and word labels (names)."""
-    b = row["text"].encode()
+def spans(labels):
+    """{label: indices of its words} for word labels (names)."""
     out = {}
-    for (s, e), l in zip(row["words"], labels):
+    for i, l in enumerate(labels):
         if l is not None:
-            w = b[s:e].decode("utf-8", "replace")
-            out[l] = out[l] + " " + w if l in out else w
+            out.setdefault(l, []).append(i)
     return out
 
 
-def is_ward_text(city):
+def is_ward(row, words):
+    """Whether the text of these words (joined by a space) ends in a ward marker."""
+    b = row["text"].encode()
+    city = " ".join(b[s:e].decode("utf-8", "replace") for s, e in (row["words"][i] for i in words))
     return city.strip().lower().endswith(WARD_END)
 
 
@@ -74,13 +77,13 @@ def four_field(row, gold, pred):
     """(strict, ward-lenient) for one row; gold and pred are label-name lists."""
     if pred is None:
         return False, False
-    g, p = spans(row, gold), spans(row, pred)
+    g, p = spans(gold), spans(pred)
     if any(g.get(f) != p.get(f) for f in ("state", "country", "postcode")):
         return False, False
     if g.get("city") == p.get("city"):
         return True, True
-    gc, cd, c = g.get("city"), p.get("city_district"), p.get("city")
-    lenient = bool(gc and cd and is_ward_text(gc) and gc in (cd, f"{c} {cd}"))
+    gc, cd, c = g.get("city"), p.get("city_district"), p.get("city", [])
+    lenient = bool(gc and cd and gc in (cd, c + cd) and is_ward(row, gc))
     return False, lenient
 
 

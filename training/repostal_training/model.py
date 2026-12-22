@@ -26,6 +26,15 @@ def tagger_config(model, layers=None):
     return cfg
 
 
+def shared_words(s, t):
+    """Masks over the student's and the teacher's pieces (`s`, `t`: word index on first pieces,
+    -100 elsewhere) of the words both sides have. Truncation can cut a row at another word on
+    each side; the masked pieces line up one to one, row by row."""
+    row = torch.arange(len(s), device=s.device).unsqueeze(1) * (torch.maximum(s.max(), t.max()) + 1)
+    s_key, t_key = torch.where(s != -100, s + row, -1), torch.where(t != -100, t + row, -2)
+    return torch.isin(s_key, t_key), torch.isin(t_key, s_key)
+
+
 class Tagger(L.LightningModule):
     def __init__(self, model, lr=5e-5, weight_decay=0.01, warmup_steps=500, total_steps=10_000,
                  teacher=None, alpha=0.5, temperature=2.0, layers=None):
@@ -43,6 +52,9 @@ class Tagger(L.LightningModule):
         self.train_tok = MulticlassAccuracy(len(LABELS), average="micro", ignore_index=-100)
         self.val_tok = MulticlassAccuracy(len(LABELS), average="micro", ignore_index=-100)
         self.val_full = MeanMetric()
+        # shares of the student's words and of the rows (some word on one side only) that
+        # distillation left out; running means, so a rare case shows whichever step is logged
+        self.kl_words_skipped, self.kl_rows_skipped = MeanMetric(), MeanMetric()
 
     def forward(self, batch, prefix=""):
         return self.model(**{k: batch[prefix + k] for k in KEYS if prefix + k in batch}).logits
@@ -54,8 +66,16 @@ class Tagger(L.LightningModule):
         if self.teacher is not None:
             with torch.no_grad():
                 t = self.teacher(**{k: batch["t_" + k] for k in KEYS if "t_" + k in batch}).logits
-            s_w, t_w = logits[y != -100].float(), t[batch["t_labels"] != -100].float()
-            if s_w.shape == t_w.shape:  # same words on both sides (truncation can differ)
+            words, t_words = batch["words"], batch["t_labels"]  # word index on first pieces
+            s_on, t_on = shared_words(words, t_words)
+            s_w, t_w = logits[s_on].float(), t[t_on].float()
+            s_cut, t_cut = (words != -100) & ~s_on, (t_words != -100) & ~t_on
+            n = (words != -100).sum()
+            self.kl_words_skipped.update(s_cut.sum() / n.clamp(min=1), n)
+            self.kl_rows_skipped.update((s_cut.any(-1) | t_cut.any(-1)).float())
+            self.log_dict({"train_kl_words_skipped": self.kl_words_skipped.compute(),
+                           "train_kl_rows_skipped": self.kl_rows_skipped.compute()})
+            if len(s_w):  # else cross-entropy only
                 T = self.hparams.temperature
                 kl = F.kl_div(F.log_softmax(s_w / T, -1), F.log_softmax(t_w / T, -1),
                               log_target=True, reduction="batchmean") * T * T

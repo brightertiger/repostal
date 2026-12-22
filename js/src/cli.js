@@ -27,21 +27,36 @@ function usageError(message) {
   process.exit(2);
 }
 
-/** Lines of stdin split on "\n" only, without their line ending, as Python reads them. */
+let outputClosed = false; // stdout failed: nothing more can be printed
+
+/** Stop reading when stdout fails. A closed pipe (`repostal parse | head -1`) is a normal
+ * end; any other error is reported. */
+function onOutputError(e) {
+  if (!outputClosed && e.code !== "EPIPE") {
+    console.error(`repostal: ${e.message}`);
+    process.exitCode = 1;
+  }
+  outputClosed = true;
+  process.stdin.destroy();
+}
+
+/** The lines that each chunk of stdin completes, as a list: split on "\n" only, without
+ * their line ending, as Python reads them. */
 async function* stdinLines() {
   let rest = "";
   process.stdin.setEncoding("utf8");
   for await (const chunk of process.stdin) {
     const parts = (rest + chunk).split("\n");
     rest = parts.pop();
-    for (const line of parts) yield line.replace(/[\r\n]+$/, "");
+    yield parts.map((line) => line.replace(/[\r\n]+$/, ""));
   }
-  if (rest) yield rest.replace(/[\r\n]+$/, "");
+  if (rest) yield [rest.replace(/[\r\n]+$/, "")];
 }
 
 async function main(argv) {
   // download messages from @huggingface/hub: stderr, so stdout holds only the results
   console.debug = console.info = console.error;
+  process.stdout.on("error", onOutputError);
   const [command, ...args] = argv;
   if (command === "-h" || command === "--help") {
     console.log(USAGE);
@@ -75,16 +90,18 @@ async function main(argv) {
     console.error(`repostal: ${e.message}`); // no bundle: a message, not a stack trace
     process.exit(1);
   }
-  let chunk = [];
-  const flush = async () => {
-    for (const r of await parser.parseBatch(chunk)) process.stdout.write(`${JSON.stringify(r)}\n`);
-    chunk = [];
-  };
-  for await (const text of rest.length ? rest : stdinLines()) {
-    chunk.push(text);
-    if (chunk.length === 1024) await flush();
+  try {
+    // Every line received so far is answered before more input is awaited.
+    for await (const texts of rest.length ? [rest] : stdinLines()) {
+      for (let i = 0; i < texts.length && !outputClosed; i += 1024) {
+        const results = await parser.parseBatch(texts.slice(i, i + 1024));
+        process.stdout.write(results.map((r) => `${JSON.stringify(r)}\n`).join(""));
+      }
+      if (outputClosed) break;
+    }
+  } catch (e) {
+    if (!outputClosed) throw e; // else: the read that onOutputError ended
   }
-  await flush();
   await parser.close();
 }
 

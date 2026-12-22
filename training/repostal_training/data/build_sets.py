@@ -12,15 +12,21 @@ Paths are relative to the repository root. Rows: {text, labels, words, cc, lang,
   hard_noise.py (seed 3). source: "2017", "senzing" or "both", the published set(s)
   whose pass-1 pool (--pool) holds the line.
 - fresh: the data generator's held-out lines (DATAGEN_OUT/w*/heldout/heldout-NNN.tsv.gz,
-  in file order) without LicenseRef-Proprietary lines, at level 0, seed 0, then shuffled
-  with random.Random(20261203). source from the .prov.tsv.gz beside each file:
+  in file order) without LicenseRef-Proprietary lines, at level 0, seed 0, ordered by
+  xxh64(line, seed 20261203), so a row more or less moves no other row. source from the .prov.tsv.gz beside each file:
   "gen-addresses", "gen-places" or "geonames-short".
 - real: the real-address set (SPIKE_DIR/queries.jsonl and
   queries3.jsonl, a later row replacing an earlier one with the same id).
 
-noisy1 and noisy2 of the phase 0 run were made by the retired Python noise; rebuilding
-them gives other noise draws (clean, noisy3 and fresh rebuild identically).
-Also writes OUT/build.json (rows kept and dropped per set).
+No rendered set rebuilds to the one behind the 2026-12-03 scores (version 1, which has no
+"sets_version" in build.json). Version 2 (SETS_VERSION): the renderer keeps Japanese lines with
+adjacent kana fields, which it used to drop, so sets gain rows and "the first N rows" are
+other rows; and fresh has the order above instead of a list shuffle. noisy1 and noisy2 of the
+phase 0 run were also made by the retired Python noise, so their noise draws differ. noisy3
+also has its own version, for hard_noise.py (NOISY3_VERSION): 1 had a translit op that damaged
+scripts other than Latin, Cyrillic and Greek.
+Also writes OUT/build.json: per set, the rows kept and dropped, "sets_version" (not for real,
+which is not rendered) and noisy3's "version".
 """
 import argparse
 import collections
@@ -28,9 +34,9 @@ import glob
 import gzip
 import json
 import os
-import random
 
 import repostal_py
+import xxhash
 
 from .. import REPO
 
@@ -38,8 +44,10 @@ from .hard_noise import noisy_line
 
 PUBLISHED = {"clean": (0, 0), "noisy1": (1, 1), "noisy2": (2, 2)}
 GEN_SOURCE = {"overture-addresses": "gen-addresses", "overture-places": "gen-places", "geonames": "geonames-short"}
-FRESH_SHUFFLE_SEED = 20261203
+SETS_VERSION = 2  # raise it when the renderer or this script changes the rows or their order
+FRESH_ORDER_SEED = 20261203
 NOISY3_SEED = 3
+NOISY3_VERSION = 2  # raise it when hard_noise.py changes the rows; scores compare within a version only
 
 
 def word_spans(text):
@@ -57,15 +65,23 @@ def project(line, i, level, seed):
 
 
 def published_sources(heldout, pool):
-    """Per held-out line: the published set(s) whose pass-1 pool files hold it."""
+    """Per held-out line: the published set(s) whose pass-1 pool files hold it. An error when
+    a set has no pool files or a line is in none (not the pool the split was made from)."""
     with open(heldout, "rb") as f:
         held = f.readlines()
     want = set(held)
     seen = {"ia": set(), "sz": set()}
     for prefix in seen:
-        for fn in sorted(glob.glob(f"{pool}/{prefix}_*.bern.tsv") + glob.glob(f"{pool}/{prefix}_*.bottom.tsv")):
+        files = sorted(glob.glob(f"{pool}/{prefix}_*.bern.tsv") + glob.glob(f"{pool}/{prefix}_*.bottom.tsv"))
+        if not files:
+            raise SystemExit(f"no {prefix}_*.bern.tsv or {prefix}_*.bottom.tsv in {pool} (scripts/run_pool.sh writes them)")
+        for fn in files:
             with open(fn, "rb") as f:
                 seen[prefix].update(l for l in f if l in want)
+    lost = [i for i, l in enumerate(held, 1) if l not in seen["ia"] and l not in seen["sz"]]
+    if lost:
+        raise SystemExit(f"{len(lost)} of {len(held)} lines of {heldout} are in no pool file of {pool} "
+                         f"(first: line {lost[0]}); is it the pool the split was made from?")
     return ["both" if l in seen["ia"] and l in seen["sz"] else "2017" if l in seen["ia"] else "senzing"
             for l in held]
 
@@ -124,8 +140,8 @@ def build_fresh(gen):
             st[r] += 1
             continue
         r["source"] = src
-        rows.append(json.dumps(r, ensure_ascii=False))
-    random.Random(FRESH_SHUFFLE_SEED).shuffle(rows)
+        rows.append((xxhash.xxh64_intdigest(line.encode(), seed=FRESH_ORDER_SEED), json.dumps(r, ensure_ascii=False)))
+    rows = [r for _, r in sorted(rows, key=lambda x: x[0])]  # equal lines stay in file order
     st["kept"] = len(rows)
     return rows, st
 
@@ -162,6 +178,8 @@ def main():
                 sources = published_sources(at(a.heldout), at(a.pool))
             rows, st = build_published(name, at(a.heldout), sources)
             st["by_source"] = dict(collections.Counter(r["source"] for r in rows))
+            if name == "noisy3":
+                st["version"] = NOISY3_VERSION
         elif name == "fresh":
             if not a.gen:
                 ap.error("fresh needs --gen")
@@ -173,10 +191,13 @@ def main():
             rows, st = build_real(at(a.spike))
         else:
             ap.error(f"unknown set {name}")
+        if name != "real":
+            st["sets_version"] = SETS_VERSION
         write_rows(f"{out}/{name}.jsonl", rows)
         report[name] = dict(st)
+        with open(report_path, "w") as f:  # after each set: a later one may fail
+            json.dump(report, f, indent=1)
         print(name, report[name], flush=True)
-    json.dump(report, open(report_path, "w"), indent=1)
 
 
 if __name__ == "__main__":

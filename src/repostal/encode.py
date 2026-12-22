@@ -9,10 +9,14 @@ that ids and word spans equal the trainer's on the test sets.
 from __future__ import annotations
 
 import os
+import re
 import unicodedata
 from dataclasses import dataclass
 
 from tokenizers import Regex, Tokenizer, pre_tokenizers
+
+# Not encodable as UTF-8, which the tokenizer needs. Replaced one for one, so offsets hold.
+_SURROGATE = re.compile("[\ud800-\udfff]")
 
 
 @dataclass(frozen=True)
@@ -45,7 +49,7 @@ class Encoder:
         ])
 
     def encode_batch(self, texts: list[str]) -> list[Encoded]:
-        tokens = [self.split.pre_tokenize_str(t) for t in texts]
+        tokens = [self.split.pre_tokenize_str(_SURROGATE.sub("\ufffd", t)) for t in texts]
         encs = self.tokenizer.encode_batch([[s for s, _ in ts] for ts in tokens],
                                            is_pretokenized=True)
         out = []

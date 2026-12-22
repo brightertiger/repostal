@@ -1,5 +1,6 @@
 """The real-address score (5,000 Overture places in 20 countries, six text forms each),
-scored on the parser's output alone.
+scored on the parser's output alone. Fields are compared as text (the truth is Overture's
+field values, without word positions), unlike four_field in repostal_training.eval.score.
 
 Strict: a row counts when every Overture field present (city, state, postcode, country)
 equals the parsed part after `norm` (postcode: `pc_norm`).

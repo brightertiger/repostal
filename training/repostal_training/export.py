@@ -1,6 +1,7 @@
 """ONNX export + ONNX Runtime dynamic int8 quantization of a saved HF directory, with file
 sizes, CPU latency of a whole parse (tokenizers + ORT session + argmax, mapped back to
-repostal's word tokens; one thread, batch 1) and agreement with PyTorch on clean rows.
+repostal's word tokens; one thread, batch 1) and agreement of those same parses with PyTorch
+on clean rows (dynamic int8 gives other outputs on padded batches than on single rows).
 
   python -m repostal_training.export HF_DIR [--out DIR] [--rows 2000]
 
@@ -18,7 +19,7 @@ import numpy as np
 import torch
 from transformers import AutoModelForTokenClassification, AutoTokenizer
 
-from .eval import load_set
+from .eval import LABEL_ID, load_set
 
 from .eval.predict import Predictor
 
@@ -76,12 +77,12 @@ def main():
         size = sum(os.path.getsize(os.path.join(out, f)) for f in os.listdir(out)
                    if f.startswith(os.path.basename(path)))
         p = Predictor(a.hf_dir, onnx=path, threads=1)
-        ms = []
+        ms, got = [], []
         for t in texts:
             t0 = time.perf_counter()
-            p.parse(t)
+            parsed = p.parse(t)
             ms.append((time.perf_counter() - t0) * 1000)
-        got = p.predict_rows(rows)
+            got.append([LABEL_ID.get(l) for _, _, l in parsed])
         agree = sum(x == y for g, r in zip(got, ref) for x, y in zip(g, r)) / sum(len(r) for r in ref)
         rep[tag] = {"mb": size / 1e6, "ms_median": float(np.median(ms)), "ms_p99": float(np.percentile(ms, 99)),
                     "agree_torch": agree}

@@ -6,11 +6,22 @@ use std::collections::{BinaryHeap, HashMap};
 use std::io::{BufRead, BufReader, BufWriter, Write};
 use xxhash_rust::xxh64::xxh64;
 
+fn usage(msg: &str) -> ! {
+    eprintln!("repostal-sample-pool: {msg}; usage: <stream> | repostal-sample-pool OUTPREFIX SOURCE [RATE] [BOTTOM_K]");
+    std::process::exit(2);
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
+    if a.len() < 3 {
+        usage("missing arguments");
+    }
     let (out, source) = (&a[1], &a[2]);
-    let rate: f64 = a.get(3).map(|s| s.parse().unwrap()).unwrap_or(0.01);
-    let k: usize = a.get(4).map(|s| s.parse().unwrap()).unwrap_or(1000);
+    let rate: f64 = a.get(3).map(|s| s.parse().unwrap_or_else(|_| usage("RATE must be a number"))).unwrap_or(0.01);
+    let k: usize = a.get(4).map(|s| s.parse().unwrap_or_else(|_| usage("BOTTOM_K must be a positive integer"))).unwrap_or(1000);
+    if k == 0 {
+        usage("BOTTOM_K must be a positive integer");
+    }
     let thresh = (rate * 18446744073709551616.0) as u64;
     let mut counts: HashMap<(Vec<u8>, Vec<u8>), u64> = HashMap::new();
     let mut heaps: HashMap<(Vec<u8>, Vec<u8>), BinaryHeap<(u64, Vec<u8>)>> = HashMap::new();

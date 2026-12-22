@@ -31,9 +31,21 @@ OPS = ["ocr", "translit", "trunc", "swap", "join"]
 
 
 def translit(s):
-    s = "".join(TABLE.get(c, c) for c in s)
-    s = unicodedata.normalize("NFKD", s)
-    return "".join(c for c in s if not unicodedata.combining(c))
+    """Latin, Cyrillic and Greek letters to plain letters (TABLE) without their combining marks.
+    Every other script keeps its letters and marks (kana voicing, Thai tones, Indic viramas).
+    Returns composed (NFC) text."""
+    out, plain = [], False  # plain: the last letter was one of the three scripts
+    for c in unicodedata.normalize("NFC", s):
+        d = unicodedata.normalize("NFKD", TABLE.get(c, c))
+        if c in TABLE or unicodedata.name(d[0], "").startswith(("LATIN ", "CYRILLIC ", "GREEK ")):
+            plain = True
+            out += [TABLE.get(x, x) for x in d if not unicodedata.combining(x)]
+        elif not unicodedata.combining(c):
+            plain = False
+            out.append(c)
+        elif not plain:
+            out.append(c)
+    return unicodedata.normalize("NFC", "".join(out))
 
 
 def is_word(t):
@@ -83,7 +95,9 @@ def op_ocr(toks, rng):
 
 def op_translit(toks, rng):
     new = [(translit(t) if is_word((t, l)) else t, l) for t, l in toks]
-    return new if new != list(toks) else None
+    # composing alone is no visible change, so it does not count as noise
+    return new if any(n != unicodedata.normalize("NFC", t) for (n, l), (t, _) in zip(new, toks)
+                      if is_word((t, l))) else None
 
 
 def op_trunc(toks, rng):

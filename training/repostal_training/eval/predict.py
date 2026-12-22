@@ -6,8 +6,10 @@ Predictions are mapped to repostal's word tokens (first-piece label per word).
 
 Sets: every set in data/sets by default (real = the real-address set). Writes
 OUT/preds/<set>.jsonl (word label ids per row; real.jsonl: the parsed parts per query)
-and OUT/scores.json (repostal_training.eval.score); OUT defaults to HF_DIR/eval. To rescore saved
-predictions without the model: python -m repostal_training.eval.score OUT/preds.
+and OUT/scores.json (repostal_training.eval.score); OUT defaults to HF_DIR/eval, or with --onnx to
+eval/ beside MODEL.onnx (prune.py reads HF_DIR/eval as the PyTorch reference). A word the model
+never saw (cut off at the maximum length) gets no label (null). To rescore saved predictions
+without the model: python -m repostal_training.eval.score OUT/preds.
 """
 import argparse
 import json
@@ -52,7 +54,7 @@ class Predictor:
             return self.model(**t).logits.float().cpu().numpy()
 
     def predict(self, texts):
-        """-> per text: (word byte spans, word label ids)."""
+        """-> per text: (word byte spans, word label ids; None for a word the model never saw)."""
         toks, encs = [], []
         for t in texts:
             strs, isword, spans = pieces(t)
@@ -64,7 +66,7 @@ class Predictor:
         pred = self.logits(batch).argmax(-1)
         out = []
         for spans, w, p in zip(toks, wid, pred):
-            lab = [0] * len(spans)
+            lab = [None] * len(spans)
             for wi, q in zip(w, p):
                 if wi >= 0:
                     lab[wi] = int(q)
@@ -72,9 +74,9 @@ class Predictor:
         return out
 
     def parse(self, text):
-        """[(start_byte, end_byte, label name)] of one text."""
+        """[(start_byte, end_byte, label name or None)] of one text."""
         spans, lab = self.predict([text])[0]
-        return [(a, b, LABELS[l]) for (a, b), l in zip(spans, lab)]
+        return [(a, b, None if l is None else LABELS[l]) for (a, b), l in zip(spans, lab)]
 
     def predict_texts(self, texts, batch=64):
         """(word spans, word label ids) per text, batched by length."""
@@ -95,14 +97,14 @@ class Predictor:
 def merge_spans(text, spans, lab):
     """[(text, label)] with consecutive words of one label merged into one slice of the text,
     as a parser returns its parts: 東京都 stays one city instead of three ideographs joined by
-    spaces, which the real-address score would count wrong."""
+    spaces, which the real-address score would count wrong. Words without a label are left out."""
     b, out = text.encode(), []
     for (x, y), l in zip(spans, lab):
         if out and out[-1][2] == l:
             out[-1][1] = y
         else:
             out.append([x, y, l])
-    return [(b[x:y].decode("utf-8", "replace"), LABELS[l]) for x, y, l in out]
+    return [(b[x:y].decode("utf-8", "replace"), LABELS[l]) for x, y, l in out if l is not None]
 
 def main():
     ap = argparse.ArgumentParser(prog="python -m repostal_training.eval.predict")
@@ -116,7 +118,7 @@ def main():
     ap.add_argument("--out")
     a = ap.parse_args()
     sets = a.sets or [s for s in HELDOUT + ("real",) if os.path.exists(set_path(s))]
-    out = a.out or os.path.join(a.hf_dir, "eval")
+    out = a.out or os.path.join(os.path.dirname(a.onnx) if a.onnx else a.hf_dir, "eval")
     pred_dir = os.path.join(out, "preds")
     p = Predictor(a.hf_dir, a.onnx, a.device, a.threads)
     for s in sets:
