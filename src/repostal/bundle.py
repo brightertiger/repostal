@@ -2,7 +2,9 @@
 huggingface_hub downloads once and caches.
 
 A bundle (format 1) holds `model.onnx`, `tokenizer.json` and `repostal.json`; everything
-model-specific (labels, word pattern, length limit) is read from it, never from code.
+model-specific is read from it, never from code: labels and word pattern from
+`repostal.json`, the length limit from the truncation setting in `tokenizer.json`
+(`max_length` in `repostal.json` is not read).
 """
 from __future__ import annotations
 
@@ -31,15 +33,18 @@ def _is_path(model: str) -> bool:
 
 def resolve(model: str | None = None, *, revision: str | None = None,
             cache_dir: str | None = None, local_files_only: bool = False) -> str:
-    """Local directory of `model`: a bundle directory, a name in MODELS or a Hub repo id.
+    """Local directory of `model`: a name in MODELS, a bundle directory or a Hub repo id,
+    tried in that order (a directory called like a model is reached as `./small`).
 
     local_files_only: never download; a Hub model that is not fully cached raises
     huggingface_hub's LocalEntryNotFoundError (a FileNotFoundError)."""
     model = model or DEFAULT
-    if os.path.isdir(os.path.expanduser(model)):
-        return os.path.expanduser(model)
-    if _is_path(model):
-        raise FileNotFoundError(f"no bundle directory at {model}")
+    if model not in MODELS:
+        path = os.path.abspath(os.path.expanduser(model))
+        if os.path.isdir(path):
+            return path
+        if _is_path(model):
+            raise FileNotFoundError(f"no bundle directory at {model}")
     repo, pinned = MODELS.get(model, (model, None))
     if "/" not in repo:
         raise ValueError(f"{model!r} is not a bundle directory or a known model "

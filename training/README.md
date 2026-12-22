@@ -28,7 +28,8 @@ Ubuntu (with a CUDA driver for training). Copy `scripts/bootstrap.sh` to it, the
 It installs packages and Rust, clones into `~/repostal`, starts the published-file
 downloads in tmux (`fetch_sz`, `fetch_ia`; Senzing is then shuffled into
 `data/raw/sz_shuf`, marked by `data/raw/sz_shuf/.complete`; the 2017 files land in
-`data/raw/ia2017`, done when its `fetch.log` says `FETCH_DONE`), creates `training/.venv`
+`data/raw/ia2017`, done when its `fetch.log` ends with `FETCH_DONE`; after `FETCH_INCOMPLETE`
+run bootstrap again), creates `training/.venv`
 from `requirements.txt`, installs this directory into it (`pip install -e training` from the
 repository root, or `pip install -e .` here), builds the Rust tools and the binding and runs
 the tests.
@@ -42,9 +43,13 @@ data lives in `data/`, runs in `runs_std/` (both ignored by git).
 1. **Published files** (bootstrap does this):
    `bash scripts/fetch_files.sh data/raw/sz120 sz120`, `bash scripts/fetch_files.sh data/raw/ia2017 ia2017`,
    then `native/target/release/repostal-shard data/raw/sz_shuf 512 20261203 THREADS data/raw/sz120/*.tsv.tgz`.
+   `repostal-shard` writes a `.manifest` in the output directory and refuses to resume when K,
+   SEED or the input list differ. Directories made before the manifest was added have none:
+   regenerate into a new directory.
 2. **Held-out split** (once; it fixes the held-out region that training skips):
    `bash scripts/run_pool.sh` (pass 1 into `data/pool`: each published file once, with the
-   sampler and byte cap the 2026-12-03 pool used), then `python -m repostal_training.data.build_splits data/pool data/splits 10000000 200000`.
+   sampler and byte cap the 2026-12-03 pool used; it exits with an error when a source failed, and a
+   rerun repeats only those), then `python -m repostal_training.data.build_splits data/pool data/splits 10000000 200000`.
 3. **2017 label convention** (once; the result is committed as
    `repostal_training/data/relabel_2017.json`):
    `python -m repostal_training.data.conventions data/pool data/conventions.json`, then
@@ -65,7 +70,7 @@ data lives in `data/`, runs in `runs_std/` (both ignored by git).
        python -m repostal_training.data.build_sets --gen GEN --spike SPIKE
 
    clean, noisy1, noisy2 (training-style noise), noisy3 (independent noise,
-   `repostal_training/data/hard_noise.py`), fresh (the generator's held-out lines), real (5,000 Overture
+   `repostal_training/data/hard_noise.py`; version 2, see `build_sets.py`), fresh (the generator's held-out lines), real (5,000 Overture
    places x six text forms). Held-out rows carry `source`: `2017`, `senzing`, `both`,
    `gen-addresses`, `gen-places`, `geonames-short`. `--sets` builds a subset.
 6. **To the training machine** (from the machine that holds the data):
@@ -81,7 +86,10 @@ data lives in `data/`, runs in `runs_std/` (both ignored by git).
     python -m repostal_training.train configs/NEW.yaml --init-from runs_std/std_minilm/hf_best
 
 The last line continues from a trained model with new data: copy a config to `NEW.yaml`
-with a new `name` and changed `sources`. `--set key=value` overrides a config value. To
+with a new `name` and changed `sources`. `--set key=value` overrides a config value: unknown
+keys are rejected and values are coerced to the existing type. Pass all overrides to one flag
+(`--set a=1 b=2`); repeating `--set` keeps only the last one. `hf_best` may be the final step,
+because one validation runs after training ends. To
 copy a remote run here: `rsync -a USER@HOST:repostal/training/runs_std/std_minilm/ runs_std/std_minilm/`.
 
 transformers 5 loads mDeBERTa-v3's Hub weights as float16, and AdamW on float16 weights gives NaN at once. `repostal_training/model.py` therefore loads every model with `dtype=float32`; bf16 comes only from Lightning's mixed precision. This is the likely reason the earlier custom teacher stalled.
@@ -115,16 +123,18 @@ Large: the mDeBERTa model, unpruned, int8 with the feed-forward layers kept in f
 prediction file shorter than its set scores the set's first rows (the libpostal rows in
 the model cards are its saved predictions cut to the same rows).
 
-An evaluation writes `preds/<set>.jsonl` and `scores.json`: full parse, token accuracy,
-per-label F1, the four-field score (city, state, country and postcode all right; strict
+An evaluation writes `preds/<set>.jsonl` and `scores.json` into `HF_DIR/eval`, or with `--onnx`
+into `eval/` beside the ONNX file (`--out` overrides both): full parse, token accuracy,
+per-label F1, the four-field score (city, state, country and postcode all right, by word position; strict
 and ward-lenient) overall and by country, script, source and noise op, and the
-real-address score (strict and ward-lenient).
+real-address score (by normalised field text; strict and ward-lenient).
 
 `repostal_training/prune.py` shrinks the vocabulary for the shipped model: it keeps the pieces that
 `data/splits/train.tsv` and the generated shards (with places lines) produce under training's
 noise and encoding, plus every special, single-character and byte-fallback piece (`--top N`
 adds the N most likely pieces), slices the embedding rows and writes a tokenizer.json with
-remapped ids next to the model. Rows that encode the same give bit-identical logits, so the
+remapped ids next to the model. It caches the counted pieces in `seen.npy`, writes `seen.json`
+beside it and recounts when the parameters differ. Rows that encode the same give bit-identical logits, so the
 check runs only the changed rows through both models; `prune.json` has the agreement per set
 and per script and the scores of both (from `hf_best/eval/preds`). It exits with an error
 below 99.9 % agreement. Unigram (XLM-R) and BPE with byte fallback (Gemma, mmBERT) are handled.
@@ -143,6 +153,9 @@ batched `repostal_training.eval.predict --onnx` run does not give the shipped in
     python tests/test_scorer.py                                            # the scorer on hand-checked rows
     pytest ../tests                                                        # the package on the default model (downloads it)
     REPOSTAL_TEST_BUNDLE=release/repostal-small pytest ../tests            # ... or on a local bundle
+
+The held-out rule and line rendering have changed in Rust: rebuild the `repostal_py` binding
+(the `maturin develop` line above) before the next training or set-building run.
 
 ## Where the numbers land
 

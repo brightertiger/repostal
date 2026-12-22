@@ -14,16 +14,17 @@ export class Parser {
    * `parseBatch` runs at once (default: the cores, at most 4); above 1 they run on worker
    * threads, each with its own copy of the model, started by the first `parseBatch`.
    * localFilesOnly: never download; a Hub model that is not fully cached is an Error with
-   * code "MODEL_NOT_CACHED".
+   * code "MODEL_NOT_CACHED". token: Hub access token for private or gated bundles
+   * (default: the HF_TOKEN environment variable).
    *
    * Every address runs through the model alone, unpadded, so its result never depends on
    * what else is in the list (int8 models quantise activations with one scale per run).
    */
-  static async load(model, { revision, threads, cacheDir, localFilesOnly = false } = {}) {
+  static async load(model, { revision, threads, cacheDir, localFilesOnly = false, token } = {}) {
     if (threads !== undefined && !(Number.isInteger(threads) && threads > 0)) {
       throw new RangeError(`threads must be a positive integer, got ${threads}`);
     }
-    const path = await resolve(model, { revision, cacheDir, localFilesOnly });
+    const path = await resolve(model, { revision, cacheDir, localFilesOnly, token });
     const meta = readMeta(path);
     const { ort } = await runtime();
     const encoder = await Encoder.load(path, meta);
@@ -57,6 +58,8 @@ export class Parser {
   /** Parse many addresses, `threads` at a time; results are in input order and equal to
    * `parse` of each text. */
   async parseBatch(texts) {
+    // A string is iterable too: it would be parsed as one address per character.
+    if (typeof texts === "string") throw new TypeError("parseBatch expects a list of strings, got a string");
     return this._track(() => this._batch(Array.from(texts, checked)));
   }
 
@@ -71,6 +74,7 @@ export class Parser {
     this._pool ??= new Piscina({
       filename: new URL("./worker.js", import.meta.url).href,
       workerData: this._path,
+      minThreads: 0, // so that idleTimeout can stop every worker
       maxThreads: this.threads,
       idleTimeout: 10_000,
     });

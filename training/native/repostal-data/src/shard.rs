@@ -9,10 +9,14 @@
 //! plain) and sends each line to temporary shard xxh64(line, SEED) % K (buffered, gz
 //! level 1). Pass 2: THREADS at a time, each temporary shard is read into memory,
 //! shuffled (SplitMix64 seeded by SEED and the shard number) and written as
-//! OUT_DIR/shard-NNNN.tsv.gz; the temporary file is deleted. Rerunning skips finished
-//! shards (marked by OUT_DIR/.done-NNNN), and pass 1 is redone only if it did not finish
-//! (OUT_DIR/tmp/.pass1-done). Pick K so a shard (total raw bytes / K) fits in memory
-//! THREADS times over.
+//! OUT_DIR/shard-NNNN.tsv.gz; the temporary file is deleted. The lines are sorted before the
+//! shuffle, so the same (files, K, SEED) always give the same shards.
+//!
+//! Rerunning the same job skips finished shards (marked by OUT_DIR/.done-NNNN), redoes
+//! pass 1 only if it did not finish (OUT_DIR/tmp/.pass1-done), and does nothing when every
+//! shard is finished. OUT_DIR/.manifest records K, SEED and the files; a run that differs
+//! from it is refused. Pick K so a shard (total raw bytes / K) fits in memory THREADS times
+//! over.
 use flate2::read::MultiGzDecoder;
 use flate2::write::GzEncoder;
 use flate2::Compression;
@@ -74,15 +78,64 @@ impl SplitMix {
     }
 }
 
+fn die(msg: &str) -> ! {
+    eprintln!("repostal-shard: {msg}");
+    std::process::exit(2);
+}
+
+fn num<T: std::str::FromStr>(name: &str, s: &str) -> T {
+    s.parse().unwrap_or_else(|_| die(&format!("{name} must be a non-negative integer, got {s:?}")))
+}
+
+/// Record what this output directory is made from, or refuse to continue when it already
+/// holds shards made from something else.
+fn check_manifest(out: &str, k: usize, seed: u64, files: &[String]) {
+    // the order of the files does not change the output
+    let mut fs_abs: Vec<String> =
+        files.iter().map(|f| std::path::absolute(f).unwrap_or_else(|e| die(&format!("{f:?}: {e}"))).to_string_lossy().into_owned()).collect();
+    fs_abs.sort();
+    let want = format!("K={k}\nSEED={seed}\n{}\n", fs_abs.join("\n"));
+    let path = format!("{out}/.manifest");
+    match fs::read_to_string(&path) {
+        Ok(have) if have == want => return,
+        Ok(_) => die(&format!("{out} was started with a different K, SEED or file list (see {path}); use the same arguments or a new OUT_DIR")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => die(&format!("{path}: {e}")),
+    }
+    let old = fs::read_dir(out).unwrap().any(|e| {
+        let n = e.unwrap().file_name().to_string_lossy().into_owned();
+        n.starts_with(".done-") || n.starts_with("shard-")
+    });
+    if old || Path::new(&format!("{out}/tmp/.pass1-done")).exists() {
+        die(&format!("{out} holds shards but no .manifest, so their K, SEED and files are unknown; use a new OUT_DIR"));
+    }
+    // a mistyped input must not end up in the manifest
+    for f in files {
+        File::open(f).unwrap_or_else(|e| die(&format!("{f}: {e}")));
+    }
+    fs::write(format!("{path}.tmp"), want).unwrap();
+    fs::rename(format!("{path}.tmp"), &path).unwrap();
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     if a.len() < 6 {
         eprintln!("usage: repostal-shard OUT_DIR K SEED THREADS FILE...");
         std::process::exit(2);
     }
-    let (out, k, seed, threads) = (a[1].clone(), a[2].parse::<usize>().unwrap(), a[3].parse::<u64>().unwrap(), a[4].parse::<usize>().unwrap());
+    let (out, k, seed, threads) = (a[1].clone(), num::<usize>("K", &a[2]), num::<u64>("SEED", &a[3]), num::<usize>("THREADS", &a[4]));
+    if k == 0 {
+        die("K must be at least 1");
+    }
     let files: Vec<String> = a[5..].to_vec();
     let tmp = format!("{out}/tmp");
+    fs::create_dir_all(&out).unwrap_or_else(|e| die(&format!("{out}: {e}")));
+    check_manifest(&out, k, seed, &files);
+    if (0..k).all(|i| Path::new(&format!("{out}/.done-{i:04}")).exists()) {
+        let _ = fs::remove_dir_all(&tmp);
+        eprintln!("{out}: all {k} shards already finished");
+        return;
+    }
     fs::create_dir_all(&tmp).unwrap();
     let t0 = std::time::Instant::now();
     if !Path::new(&format!("{tmp}/.pass1-done")).exists() {
@@ -166,6 +219,7 @@ fn main() {
                 let mut raw = Vec::new();
                 MultiGzDecoder::new(BufReader::new(File::open(&src).unwrap())).read_to_end(&mut raw).unwrap();
                 let mut ls: Vec<&[u8]> = raw.split_inclusive(|&b| b == b'\n').collect();
+                ls.sort_unstable(); // pass 1 leaves them in thread arrival order
                 let mut r = SplitMix(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ i as u64);
                 for j in (1..ls.len()).rev() {
                     let x = (r.next() % (j as u64 + 1)) as usize;

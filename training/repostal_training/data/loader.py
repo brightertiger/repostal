@@ -13,6 +13,7 @@ import os
 import random
 
 import repostal_py
+import torch
 from torch.utils.data import IterableDataset, get_worker_info
 from transformers import DataCollatorForTokenClassification
 
@@ -72,7 +73,9 @@ class _Source:
         self.sizes = [os.path.getsize(f) for f in files]
         total = sum(self.sizes) or 1
         # approximate resume: skip about the raw lines this worker already read from each
-        # file (`consumed` counts this source's lines over all workers)
+        # file (`consumed` counts this source's lines over all workers). Only lines that
+        # became examples are counted: those dropped by the relabel rules, the held-out rule
+        # or prepare_line are not, so a resume still re-reads about that share of them
         self.skip = [int(consumed / nw * self.stride * s / total) for s in self.sizes]
         self.handles = [None] * len(files)
         self.rng = rng
@@ -125,7 +128,11 @@ class Mixture(IterableDataset):
         seed = self.seed * 1_000_003 + self.start_step
         rng = random.Random(seed * 1009 + wid)
         consumed = self.start_step * self.lines_per_step
-        srcs = [_Source(s, wid, nw, rng, consumed * float(s["weight"])) for s in self.sources]
+        # a source's share of the lines, as rng.choices draws them below: its weight over the
+        # weights of the sources that have files
+        total = sum(float(s["weight"]) for s in self.sources
+                    if float(s["weight"]) > 0 and glob.glob(os.path.join(REPO, s["glob"]))) or 1
+        srcs = [_Source(s, wid, nw, rng, consumed * float(s["weight"]) / total) for s in self.sources]
         if wid == 0:
             for s in srcs:
                 if not s.files:
@@ -142,23 +149,30 @@ class Mixture(IterableDataset):
             if isinstance(r, str):
                 continue
             text, labels = r
-            ex = encode(self.tok, text, list(labels), self.max_length)
+            ex = encode(self.tok, text, None, self.max_length)
+            words = ex["labels"]
+            ex["labels"] = [-100 if w == -100 else labels[w] for w in words]
             if self.teacher_tok is not None:
-                t = encode(self.teacher_tok, text, list(labels), self.max_length)
+                ex["words"] = words
+                t = encode(self.teacher_tok, text, None, self.max_length)  # t_labels: word index
                 ex.update({"t_" + k: v for k, v in t.items()})
             yield ex
 
 
 class Collator:
-    """DataCollatorForTokenClassification, once for the student and once for the teacher."""
+    """DataCollatorForTokenClassification, once for the student and once for the teacher;
+    with a teacher also `words`, the student's word index where `labels` has a label."""
 
     def __init__(self, tok, teacher_tok=None):
         self.s = DataCollatorForTokenClassification(tok, pad_to_multiple_of=8)
         self.t = DataCollatorForTokenClassification(teacher_tok, pad_to_multiple_of=8) if teacher_tok else None
 
     def __call__(self, feats):
-        out = self.s([{k: v for k, v in f.items() if not k.startswith("t_")} for f in feats])
+        out = self.s([{k: v for k, v in f.items() if k != "words" and not k.startswith("t_")} for f in feats])
         if self.t is not None:
+            words = out["labels"].clone()
+            words[words != -100] = torch.tensor([w for f in feats for w in f["words"] if w != -100], dtype=torch.long)
+            out["words"] = words
             t = self.t([{k[2:]: v for k, v in f.items() if k.startswith("t_")} for f in feats])
             out.update({"t_" + k: v for k, v in t.items()})
         return out

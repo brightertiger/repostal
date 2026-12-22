@@ -94,7 +94,10 @@ and arm64) and installs about 650 MB of `node_modules`; see
 ## Results
 
 Four-field accuracy (city, state, country and postcode all right), %, through this
-package, beside libpostal on the same rows. noisy3: typing noise training never saw;
+package, beside libpostal. On clean, noisy3 and fresh, repostal-small and libpostal are
+scored on the same first 20,000 rows of each set and repostal-large on the first 5,000, so
+compare the large model's row with the others with care; real is all 30,000 strings for
+every model. noisy3: typing noise training never saw;
 fresh: generated addresses from held-out regions; real: 5,000 real places in six text
 forms. Details and the rest of the numbers: the model cards and
 [docs/results.md](https://github.com/brightertiger/repostal/blob/main/docs/results.md).
@@ -103,11 +106,11 @@ forms. Details and the rest of the numbers: the model cards and
 large: 5,000; real: all 30,000); libpostal on the small model's rows. Sources in the model
 cards. -->
 
-| Model | clean | noisy3 | fresh | real (strict / lenient) | ms per address | download |
+| Model (rows of clean, noisy3, fresh) | clean | noisy3 | fresh | real (strict / lenient) | ms per address | download |
 |---|---:|---:|---:|---:|---:|---:|
-| repostal-small (default) | 97.20 | 75.21 | 93.38 | 81.89 / 83.79 | 6.7 | 82 MB |
-| repostal-large | 97.94 | 79.86 | 94.34 | 84.19 / 85.77 | 78 | 524 MB |
-| libpostal (Senzing model) | 98.66 | 51.84 | 81.92 | 73.31 / 74.45 | 0.18 | |
+| repostal-small (default; 20,000) | 97.20 | 75.21 | 93.38 | 81.89 / 83.79 | 6.7 | 82 MB |
+| repostal-large (5,000) | 97.94 | 79.86 | 94.34 | 84.19 / 85.77 | 78 | 524 MB |
+| libpostal (Senzing model; 20,000) | 98.66 | 51.84 | 81.92 | 73.31 / 74.45 | 0.18 | |
 
 Median time on one core. libpostal is far faster and better on clean text in its own
 training format; repostal is ahead on noisy, generated and real addresses.

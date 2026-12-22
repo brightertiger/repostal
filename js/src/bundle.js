@@ -2,11 +2,12 @@
 // @huggingface/hub downloads once into the Hub cache (the same folder Python uses).
 //
 // A bundle (format 1) holds model.onnx, tokenizer.json and repostal.json; everything
-// model-specific (labels, word pattern, length limit) is read from it, never from code.
-import { existsSync, readFileSync, statSync } from "node:fs";
+// model-specific is read from it, never from code: the labels and word pattern from
+// repostal.json, the length limit from the truncation block of tokenizer.json.
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
-import { downloadFileToCacheDir, getHFHubCachePath, getRepoFolderName } from "@huggingface/hub";
+import { dirname, isAbsolute, join, resolve as absolute } from "node:path";
+import { downloadFileToCacheDir, getHFHubCachePath, getRepoFolderName, modelInfo } from "@huggingface/hub";
 
 export const FORMAT = 1;
 export const FILES = ["model.onnx", "tokenizer.json", "repostal.json"];
@@ -34,11 +35,14 @@ function isPath(model) {
   return isAbsolute(model) || /^[.~]/.test(model) || model.split("/").length > 2 || model.includes("\\");
 }
 
+const COMMIT = /^[0-9a-f]{40}$/;
+const repoRoot = (cacheDir, repo) => join(cacheDir, getRepoFolderName({ name: repo, type: "model" }));
+
 /** The cached snapshot of `repo` at `revision` if all bundle files are there, else null. */
 function cached(cacheDir, repo, revision) {
-  const root = join(cacheDir, getRepoFolderName({ name: repo, type: "model" }));
+  const root = repoRoot(cacheDir, repo);
   let commit = revision;
-  if (!/^[0-9a-f]{40}$/.test(revision)) {
+  if (!COMMIT.test(revision)) {
     try {
       commit = readFileSync(join(root, "refs", revision), "utf8").trim();
     } catch {
@@ -49,22 +53,50 @@ function cached(cacheDir, repo, revision) {
   return FILES.every((f) => existsSync(join(dir, f))) ? dir : null;
 }
 
+/** Download the bundle files of `repo` at `revision` into one snapshot directory. */
+async function download(cacheDir, repo, revision, accessToken) {
+  // A branch or tag is resolved to its commit first: given a branch,
+  // downloadFileToCacheDir stores each file under the last commit that changed that file.
+  const commit = COMMIT.test(revision)
+    ? revision
+    : (await modelInfo({ name: repo, revision, additionalFields: ["sha"], accessToken })).sha;
+  const get = (path) => downloadFileToCacheDir({ repo, path, revision: commit, cacheDir, accessToken });
+  for (const path of FILES) await get(path);
+  // Also fetched, not read: config.json is the file the Hub counts downloads by. A
+  // repository or revision without it still loads.
+  await get("config.json").catch(() => {});
+  if (commit !== revision) { // lets cached() find the snapshot by branch or tag name
+    const ref = join(repoRoot(cacheDir, repo), "refs", revision);
+    mkdirSync(dirname(ref), { recursive: true });
+    writeFileSync(ref, commit);
+  }
+  return join(repoRoot(cacheDir, repo), "snapshots", commit);
+}
+
+// Downloads in progress, shared by concurrent calls: two downloads of one file would write
+// the same `.incomplete` file. Only within this process; two processes can still collide.
+// Key -> { accessToken, promise }.
+const downloads = new Map();
+
 /**
- * Local directory of `model`: a bundle directory, a name in MODELS or a Hub repo id.
+ * Absolute local directory of `model`: a name in MODELS, else an existing bundle directory,
+ * else a Hub repo id (a directory called "small" is reachable as "./small").
  * A complete cached snapshot is used without any network call. With `localFilesOnly`,
  * nothing is downloaded: a Hub model that is not fully cached is an Error with code
- * "MODEL_NOT_CACHED".
+ * "MODEL_NOT_CACHED". `token`: Hub access token, default the HF_TOKEN environment variable
+ * if that starts with "hf_" (@huggingface/hub throws on any other token).
  */
-export async function resolve(model, { revision, cacheDir, localFilesOnly = false } = {}) {
+export async function resolve(model, { revision, cacheDir, localFilesOnly = false, token } = {}) {
   model = model || DEFAULT;
-  if (isDir(expand(model))) return expand(model);
+  const builtIn = Object.hasOwn(MODELS, model);
+  if (!builtIn && isDir(expand(model))) return absolute(expand(model));
   if (isPath(model)) throw new Error(`no bundle directory at ${model}`);
-  const [repo, pinned] = MODELS[model] ?? [model, undefined];
+  const [repo, pinned] = builtIn ? MODELS[model] : [model, undefined];
   if (!repo.includes("/")) {
     throw new Error(`"${model}" is not a bundle directory or a known model (${Object.keys(MODELS).join(", ")})`);
   }
   revision = revision || pinned || "main";
-  cacheDir = cacheDir || getHFHubCachePath();
+  cacheDir = absolute(cacheDir || getHFHubCachePath());
   const hit = cached(cacheDir, repo, revision);
   if (hit) return hit;
   if (localFilesOnly) {
@@ -72,12 +104,21 @@ export async function resolve(model, { revision, cacheDir, localFilesOnly = fals
     e.code = "MODEL_NOT_CACHED";
     throw e;
   }
-  let file;
-  for (const path of FILES) file = await downloadFileToCacheDir({ repo, path, revision, cacheDir });
-  // Also fetched, not read: config.json is the file the Hub counts downloads by. A
-  // repository or revision without it still loads.
-  await downloadFileToCacheDir({ repo, path: "config.json", revision, cacheDir }).catch(() => {});
-  return dirname(file);
+  const key = JSON.stringify([repo, revision, cacheDir]);
+  const envToken = process.env.HF_TOKEN?.startsWith("hf_") ? process.env.HF_TOKEN : undefined;
+  const accessToken = token || envToken;
+  // A download that another token started may fail only because of that token: wait for it,
+  // then try with this one.
+  for (let other; (other = downloads.get(key)) && other.accessToken !== accessToken; ) {
+    try {
+      return await other.promise;
+    } catch {}
+  }
+  if (!downloads.has(key)) {
+    const promise = download(cacheDir, repo, revision, accessToken).finally(() => downloads.delete(key));
+    downloads.set(key, { accessToken, promise });
+  }
+  return downloads.get(key).promise;
 }
 
 /** The bundle's repostal.json, after checking its format number. */

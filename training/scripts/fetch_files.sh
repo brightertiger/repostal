@@ -4,6 +4,8 @@
 # connection on 200 MB ranges, so files are fetched as 200 MB segments, 8 at a time,
 # then joined (deleting segments as they are appended) and checked with gzip -t / tar -tz.
 # Rerun to resume: finished segments are skipped, partial ones continue (curl -C -).
+# A file gets its name (and FILE.ok) only once verified. When every file is verified,
+# fetch.log gets FETCH_DONE and the exit code is 0; otherwise FETCH_INCOMPLETE and 1.
 #
 # usage: fetch_files.sh DEST_DIR SET...   SET = ia2017 | sz120
 set -u
@@ -21,14 +23,17 @@ for set in "$@"; do
     sz120) for f in formatted_addresses_tagged formatted_places_tagged formatted_ways_tagged \
               geoplanet_formatted_addresses_tagged openaddresses_formatted_addresses_tagged \
               senzing_formatted_random; do urls+=("$S3/$f.tsv.tgz"); done ;;
+    *) echo "unknown set $set" >&2; exit 2 ;;
   esac
 done
 jobs=()
 for u in "${urls[@]}"; do
   f=$(basename "$u")
   [ -f "$f.ok" ] && continue
-  size=$(curl -sIL "$u" | grep -i '^content-length' | tail -1 | tr -dc 0-9)
+  rm -f "$f"  # no .ok: an unverified leftover, which the training glob would read
+  size=$(curl -sIL --fail "$u" | grep -i '^content-length' | tail -1 | tr -dc 0-9)
   echo "$f $size" > "$f.size"
+  [ -z "$size" ] && continue  # reported below
   n=$(( (size + SEG - 1) / SEG ))
   for ((i=0; i<n; i++)); do
     a=$((i*SEG)); b=$(( a+SEG-1 < size-1 ? a+SEG-1 : size-1 ))
@@ -41,22 +46,26 @@ seg() {
     have=$(stat -c %s "$part" 2>/dev/null || echo 0)
     [ "$have" -eq "$want" ] && return 0
     [ "$have" -gt "$want" ] && rm -f "$part" && have=0
-    curl -sSL --max-time 900 -r $((a+have))-$b "$u" >> "$part" || sleep 5
+    curl -sSL --fail --max-time 900 -r $((a+have))-$b "$u" >> "$part" || sleep 5
   done
   echo "FAILED $part" >&2
 }
 export -f seg
 s=$(date +%s)
-printf '%s\n' "${jobs[@]}" | xargs -P $PAR -L 1 bash -c 'seg $0 $1 $2 $3'
+[ ${#jobs[@]} -gt 0 ] && printf '%s\n' "${jobs[@]}" | xargs -P $PAR -L 1 bash -c 'seg $0 $1 $2 $3'
 echo "segments done in $(( $(date +%s)-s ))s" >> fetch.log
+failed=0
 for u in "${urls[@]}"; do
   f=$(basename "$u"); [ -f "$f.ok" ] && continue
   read _ size < "$f.size"
+  [ -z "$size" ] && { echo "$f no size from the server" >> fetch.log; failed=1; continue; }
   parts=$(ls $f.p* 2>/dev/null | sort)
   tot=0; for p in $parts; do tot=$((tot + $(stat -c %s $p))); done
-  [ "$tot" -ne "$size" ] && { echo "$f incomplete $tot/$size" >> fetch.log; continue; }
-  rm -f "$f"; for p in $parts; do cat $p >> "$f" && rm $p; done
-  if [[ $f == *.tgz ]]; then nice tar -tzf "$f" > /dev/null; else nice gzip -t "$f"; fi \
-    && touch "$f.ok" && echo "$f ok $size" >> fetch.log || echo "$f CORRUPT" >> fetch.log
+  [ "$tot" -ne "$size" ] && { echo "$f incomplete $tot/$size" >> fetch.log; failed=1; continue; }
+  tmp=joining.$f.tmp; rm -f "$tmp"; for p in $parts; do cat $p >> "$tmp" && rm $p; done
+  if [[ $f == *.tgz ]]; then nice tar -tzf "$tmp" > /dev/null; else nice gzip -t < "$tmp"; fi \
+    && mv "$tmp" "$f" && touch "$f.ok" && echo "$f ok $size" >> fetch.log \
+    || { echo "$f CORRUPT (removed)" >> fetch.log; rm -f "$tmp"; failed=1; }
 done
+[ $failed = 0 ] || { echo FETCH_INCOMPLETE >> fetch.log; exit 1; }
 echo FETCH_DONE >> fetch.log

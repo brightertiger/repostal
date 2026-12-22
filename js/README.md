@@ -45,8 +45,11 @@ component is a run of words with the same label, including the separators betwee
 `score` is the lowest label probability among its words. `await parse(text)` is a shortcut
 on a shared default parser.
 
-`Parser.load(model, { revision, threads, cacheDir, localFilesOnly })`: `model` is
-`"small"` (default), `"large"` (more accurate, slower) or a local bundle directory.
+`Parser.load(model, { revision, threads, cacheDir, localFilesOnly, token })`: `model` is
+`"small"` (default), `"large"` (more accurate, slower), a local bundle directory or a Hub
+repo id. `"small"` and `"large"` always mean the built-in models; use `"./small"` for a
+directory of that name. `token` is a Hub access token for private or gated bundles (default:
+the `HF_TOKEN` environment variable, when it starts with `hf_`).
 Models are cached in the standard Hugging Face Hub folder, so Python and JavaScript share
 one copy; a cached model needs no network. With `localFilesOnly: true` nothing is
 downloaded, and a model that is not fully cached rejects with an Error whose `code` is
@@ -69,9 +72,12 @@ npx repostal download [small|large]                # prints the cached model dir
 
 ## Results
 
-Four-field accuracy (city, state, country and postcode all right), %, beside libpostal on
-the same rows. noisy3: typing noise training never saw; fresh: generated addresses from
-held-out regions; real: 5,000 real places in six text forms. Details:
+Four-field accuracy (city, state, country and postcode all right), %, beside libpostal. On
+clean, noisy3 and fresh, repostal-small and libpostal are scored on the same first 20,000
+rows of each set and repostal-large on the first 5,000, so compare the large model's row with
+the others with care; real is all 30,000 strings for every model. noisy3: typing noise
+training never saw; fresh: generated addresses from held-out regions; real: 5,000 real places
+in six text forms. Details:
 [docs/results.md](https://github.com/brightertiger/repostal/blob/main/docs/results.md).
 
 | Model | clean | noisy3 | fresh | real (strict / lenient) | ms per address | download |

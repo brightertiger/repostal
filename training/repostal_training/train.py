@@ -4,7 +4,10 @@
          [--set key=value ...]
 
 Outputs under OUT/NAME: ckpt/ (last.ckpt + best on val token accuracy), logs/ (CSV),
-hf/ (final model + tokenizer, save_pretrained) and hf_best/ (the best checkpoint's model).
+hf/ (final model + tokenizer, save_pretrained) and hf_best/ (the best checkpoint's model, or
+the final one when it scores higher). hf_best/run_info.json records that model's val_tok_acc; a
+later run of the same NAME replaces hf_best only with a score at least as high.
+--set takes the keys of the config and of OPTIONS.
 """
 import argparse
 import json
@@ -26,16 +29,62 @@ from .data.loader import Collator, Mixture, eval_examples
 from .model import Tagger
 
 
+# keys main() reads that a config may leave out, with their types (--set accepts them too)
+OPTIONS = {
+    "out": str, "matmul_precision": str, "gpu_mem_gb": float, "seed": int, "max_length": int,
+    "noise_weights": list, "accumulate": int, "num_workers": int, "val_set": str, "val_rows": int,
+    "val_batch": int, "weight_decay": float, "warmup_steps": int, "layers": int, "checkpoint": bool,
+    "precision": str, "val_check_interval": int, "log_every": int, "grad_clip": float,
+    "distill": dict, "distill.teacher": str, "distill.alpha": float, "distill.temperature": float,
+}
+
+
+def coerce(key, text, kind):
+    """The value of `--set key=text` as `kind` (YAML reads 1e-3 as a string); null stays None."""
+    v = yaml.safe_load(text)
+    if v is None or kind is None or type(v) is kind:
+        return v
+    if kind is str:
+        return text
+    if kind in (int, float) and not isinstance(v, bool):
+        try:
+            f = float(v)
+            if kind is float or f.is_integer():
+                return kind(f)
+        except (TypeError, ValueError):
+            pass
+    raise SystemExit(f"--set {key}={text}: expected {kind.__name__}")
+
+
 def load_config(path, overrides):
     cfg = yaml.safe_load(open(path))
     for kv in overrides:
-        k, v = kv.split("=", 1)
-        node, *path_ = k.split(".")
+        k, eq, v = kv.partition("=")
+        *parents, last = k.split(".")
         d = cfg
-        for p in [node, *path_][:-1]:
-            d = d.setdefault(p, {})
-        d[[node, *path_][-1]] = yaml.safe_load(v)
+        for p in parents:
+            d = d.get(p) if isinstance(d, dict) else None
+        known = isinstance(d, dict) and last in d
+        if not eq or not (known or k in OPTIONS):
+            raise SystemExit(f"--set {kv}: " + (f"unknown config key {k!r}" if eq else "expected key=value"))
+        old = d[last] if known else None
+        v = coerce(k, v, OPTIONS.get(k) or (None if old is None else type(old)))
+        d = cfg
+        for p in parents:
+            if d.get(p) is None:
+                d[p] = {}
+            d = d[p]
+        d[last] = v
     return cfg
+
+
+def recorded_score(hf_best):
+    """The val_tok_acc of the model in `hf_best`; None without one (no model, or an older run's)."""
+    path = os.path.join(hf_best, "run_info.json")
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        return json.load(f).get("val_tok_acc")
 
 
 def main():
@@ -101,13 +150,27 @@ def main():
     module.model.save_pretrained(os.path.join(out, "hf"))
     tok.save_pretrained(os.path.join(out, "hf"))
     json.dump(info, open(os.path.join(out, "hf", "run_info.json"), "w"), indent=1)
-    if keep and best.best_model_path:
+    # the steps after the last val_check_interval get their validation here; trainer.validate
+    # does not reach ModelCheckpoint, so compare by hand (a tie keeps the checkpoint)
+    final = trainer.validate(module, val_dl)[0]["val_tok_acc"] if keep else None
+    score = None if best.best_model_score is None else float(best.best_model_score)
+    best_path = best.best_model_path
+    if keep and (not best_path or final > score):
+        best_path, score = os.path.join(out, "hf"), final
+    elif keep:
         sd = torch.load(best.best_model_path, map_location="cpu", weights_only=False)["state_dict"]
         module.load_state_dict(sd, strict=False)
-        module.model.save_pretrained(os.path.join(out, "hf_best"))
-        tok.save_pretrained(os.path.join(out, "hf_best"))
-        json.dump(info, open(os.path.join(out, "hf_best", "run_info.json"), "w"), indent=1)
-    print(f"done: {out} best={best.best_model_path} score={best.best_model_score}", flush=True)
+    # a final step that won an earlier run is in no checkpoint: only its recorded score protects it
+    hf_best = os.path.join(out, "hf_best")
+    old = recorded_score(hf_best) if keep else None
+    if old is not None and score < old:
+        print(f"kept {hf_best}: its val_tok_acc {old} is above this run's {score}", flush=True)
+        best_path, score = hf_best, old
+    elif keep:
+        module.model.save_pretrained(hf_best)
+        tok.save_pretrained(hf_best)
+        json.dump({**info, "val_tok_acc": score}, open(os.path.join(hf_best, "run_info.json"), "w"), indent=1)
+    print(f"done: {out} best={best_path} score={score}", flush=True)
 
 
 if __name__ == "__main__":

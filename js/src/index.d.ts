@@ -1,5 +1,6 @@
 /** One labelled part of an address. */
 export declare class Component {
+  private constructor();
   /** Label name, one of `Parser.labels`. */
   readonly label: string;
   /** The input text from `start` to `end`. */
@@ -16,6 +17,7 @@ export declare class Component {
 
 /** A parsed address. */
 export declare class Parsed {
+  private constructor();
   /** The input text. */
   readonly text: string;
   /** Labelled parts in text order. A component is a run of words with the same label,
@@ -40,13 +42,19 @@ export interface LoadOptions {
   /** Never download: a Hub model that is not fully cached rejects with an Error whose
    * `code` is "MODEL_NOT_CACHED". Default false. */
   localFilesOnly?: boolean;
+  /** Hub access token, for private or gated bundles; default: the `HF_TOKEN` environment
+   * variable, when it starts with `hf_`. */
+  token?: string;
 }
 
 /** Labels the parts of address texts. One Parser can serve many concurrent calls. */
 export declare class Parser {
+  /** Use `Parser.load`. */
+  private constructor();
   /**
    * Load a parser.
-   * @param model a bundle directory, `"small"` (default), `"large"`, or a Hub repo id.
+   * @param model `"small"` (default), `"large"`, a bundle directory, or a Hub repo id. The
+   * two names always mean the built-in models; a directory called so is `"./small"`.
    * Hub models are downloaded once into the Hub cache; a cached model needs no network.
    * On a platform where ONNX Runtime or tokenizers has no build, rejects with an Error whose
    * `code` is "UNSUPPORTED_PLATFORM".
@@ -60,8 +68,9 @@ export declare class Parser {
   readonly threads: number;
   /** Parse one address. */
   parse(text: string): Promise<Parsed>;
-  /** Parse many addresses; results are in input order and equal to `parse` of each text. */
-  parseBatch(texts: Iterable<string>): Promise<Parsed[]>;
+  /** Parse many addresses; results are in input order and equal to `parse` of each text.
+   * A single string is not a list: it rejects with a TypeError. */
+  parseBatch(texts: Iterable<string> & object): Promise<Parsed[]>;
   /** Wait for the calls in progress, then stop `parseBatch`'s worker threads (they also stop
    * on their own when idle) and free the model. Calls made after `close` reject. */
   close(): Promise<void>;

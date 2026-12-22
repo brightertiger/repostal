@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import threading
+import weakref
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -19,6 +20,20 @@ def _cores() -> int:
     return os.cpu_count() or 1
 
 
+_parsers: weakref.WeakSet[Parser] = weakref.WeakSet()
+
+
+def _after_fork() -> None:
+    """A forked child has the parsers' pools but not their threads, and maybe a held lock."""
+    for parser in _parsers:
+        parser._pool = None
+        parser._lock = threading.Lock()
+
+
+if hasattr(os, "register_at_fork"):  # not on Windows
+    os.register_at_fork(after_in_child=_after_fork)
+
+
 class Parser:
     """Labels the parts of address texts. One Parser is safe to share across threads.
 
@@ -29,11 +44,15 @@ class Parser:
 
     Every address runs through the model alone, unpadded, so its result never depends on
     what else is in the list (int8 models quantise activations with one scale per run).
+
+    `close()`, or leaving a `with` block, stops the threads.
     """
 
     def __init__(self, model: str | None = None, *, revision: str | None = None,
                  threads: int | None = None, cache_dir: str | None = None,
                  local_files_only: bool = False):
+        if threads is not None and (not isinstance(threads, int) or threads < 1):
+            raise ValueError(f"threads must be a positive integer or None, got {threads!r}")
         path = resolve(model, revision=revision, cache_dir=cache_dir,
                        local_files_only=local_files_only)
         meta = read_meta(path)
@@ -44,25 +63,57 @@ class Parser:
 
         options = ort.SessionOptions()
         options.intra_op_num_threads = options.inter_op_num_threads = 1
-        self._session = ort.InferenceSession(os.path.join(path, "model.onnx"), options,
-                                             providers=["CPUExecutionProvider"])
+        onnx = os.path.join(path, "model.onnx")
+        try:
+            self._session = ort.InferenceSession(onnx, options,
+                                                 providers=["CPUExecutionProvider"])
+        except Exception as e:  # onnxruntime's exceptions share no narrower base
+            raise ValueError(f"cannot load {onnx}: {e}") from e
         self._inputs = [i.name for i in self._session.get_inputs()]
         self._threads = threads or _cores()
         self._pool: ThreadPoolExecutor | None = None  # made by the first parse_batch
         self._lock = threading.Lock()
+        self._closed = False
+        _parsers.add(self)
+
+    def __enter__(self) -> Parser:
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
+    def close(self) -> None:
+        """Wait for the batches in progress, then stop the threads. Calls made after
+        `close` fail; closing again does nothing."""
+        with self._lock:
+            self._closed = True
+            pool, self._pool = self._pool, None
+        if pool is not None:
+            pool.shutdown()
+
+    def _check_open(self) -> None:
+        if self._closed:
+            raise RuntimeError("this repostal Parser is closed")
 
     def parse(self, text: str) -> Parsed:
         """Parse one address."""
+        self._check_open()
         return self._row(text, self._encoder.encode_batch([_checked(text)])[0])
 
     def parse_batch(self, texts: list[str]) -> list[Parsed]:
         """Parse many addresses on the parser's threads; results are in input order and
         equal to `parse` of each text."""
+        self._check_open()
+        if isinstance(texts, (str, bytes)):
+            raise TypeError(f"expected a list of str, got {type(texts).__name__}")
         texts = [_checked(t) for t in texts]
-        with self._lock:
+        encs = self._encoder.encode_batch(texts)
+        with self._lock:  # held while submitting, so close() cannot stop the pool in between
+            self._check_open()
             if self._pool is None:
                 self._pool = ThreadPoolExecutor(self._threads, thread_name_prefix="repostal")
-        return list(self._pool.map(self._row, texts, self._encoder.encode_batch(texts)))
+            rows = self._pool.map(self._row, texts, encs)
+        return list(rows)
 
     def _row(self, text: str, enc: Encoded) -> Parsed:
         if not enc.spans:

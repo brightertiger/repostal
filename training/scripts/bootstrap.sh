@@ -63,14 +63,15 @@ if ! tmux has-session -t fetch_sz 2>/dev/null && [ ! -e data/raw/sz_shuf/.comple
     nice native/target/release/repostal-shard data/raw/sz_shuf 512 20261203 \$(( \$(nproc) / 2 )) data/raw/sz120/*.tsv.tgz \
       > data/raw/shard_sz.log 2>&1 && touch data/raw/sz_shuf/.complete && rm -f data/raw/sz120/*.tsv.tgz"
 fi
-if ! tmux has-session -t fetch_ia 2>/dev/null && ! grep -qs FETCH_DONE data/raw/ia2017/fetch.log; then
+if ! tmux has-session -t fetch_ia 2>/dev/null \
+   && [ "$(ls data/raw/ia2017/*.ok 2>/dev/null | wc -l)" -ne 6 ]; then  # one .ok per verified file
   tmux new-session -d -c "$DIR" -s fetch_ia "PAR=8 bash $FETCH $DIR/data/raw/ia2017 ia2017 > data/raw/fetch_ia.log 2>&1"
 fi
 
 say "python environment"
 [ -x .venv/bin/python ] || python3 -m venv .venv
 .venv/bin/pip install -q --upgrade pip
-.venv/bin/pip install -q -r requirements.txt maturin==1.16.0 xxhash==4.1.0  # the binding's build; data prep
+.venv/bin/pip install -q -r requirements.txt maturin==1.16.0  # the binding's build
 .venv/bin/pip install -q --no-deps -e .
 
 say "build"
