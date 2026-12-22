@@ -104,7 +104,9 @@ def test_cli_streams():
         assert json.loads(p.stdout.readline())["text"] == "東京都 \ufffd"
         p.stdout.close()  # like `head -1`
         _, err = p.communicate()
-    assert p.returncode == 0 and err == b""
+    assert p.returncode == 0, err
+    # not "is empty": ONNX Runtime may print warnings
+    assert not any(s in err for s in (b"Traceback", b"BrokenPipeError", b"Exception ignored")), err
 
     # the same rows as js/src/cli.js: only "\n" ends a line
     out = subprocess.run(cmd, input=b"a\rb\nLondon\r\r\n", stdout=subprocess.PIPE,

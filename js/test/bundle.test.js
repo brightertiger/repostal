@@ -1,7 +1,8 @@
 // Finding and downloading bundles, against a mocked Hub: no network.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { FILES, resolve } from "../src/bundle.js";
@@ -56,6 +57,18 @@ test("a bad token fails only its own caller; a placeholder HF_TOKEN is not sent"
   requests.length = 0;
   await resolve("small", { cacheDir });
   assert.ok(requests.length && requests.every((r) => r.auth === null));
+});
+
+test("the lock of a dead process does not block a download, and no lock remains", { timeout: 30_000 }, async (t) => {
+  mockHub(t);
+  const cacheDir = mkdtempSync(join(tmpdir(), "repostal-"));
+  const locks = join(cacheDir, ".locks");
+  mkdirSync(locks);
+  const { pid } = spawnSync(process.execPath, ["--version"]); // has exited
+  writeFileSync(join(locks, "models--me--bundle.repostal.lock"), `${pid} ${hostname()} id`);
+  const [dir] = await Promise.all(["main", HEAD].map((revision) => resolve("me/bundle", { cacheDir, revision })));
+  assert.ok(FILES.every((f) => existsSync(join(dir, f))));
+  assert.deepEqual(readdirSync(locks), []);
 });
 
 test("a built-in name wins over a directory; local paths are absolute", async (t) => {

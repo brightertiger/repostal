@@ -37,8 +37,9 @@ All notable changes to the `repostal` package. The format follows
 - JavaScript: a Hub repository loaded by branch or tag could resolve to a directory without
   `model.onnx` and was downloaded again on every load. It now resolves to one commit and works
   offline once cached.
-- JavaScript: two concurrent first loads of the same model in one process could fail with
-  `ENOENT ... rename`.
+- JavaScript: two concurrent first loads of the same model, in one process or in several,
+  could fail with `ENOENT ... rename`. A lock file under `.locks/` in the cache now lets one
+  process download at a time.
 - JavaScript: `parseBatch` with a relative bundle path failed after `process.chdir`.
 - Python: a string with a lone surrogate raised `UnicodeEncodeError`. A `model.onnx` that
   cannot be loaded now raises `ValueError` naming the file, and the command line prints one

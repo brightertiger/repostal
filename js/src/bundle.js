@@ -4,9 +4,13 @@
 // A bundle (format 1) holds model.onnx, tokenizer.json and repostal.json; everything
 // model-specific is read from it, never from code: the labels and word pattern from
 // repostal.json, the length limit from the truncation block of tokenizer.json.
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { randomUUID } from "node:crypto";
+import {
+  closeSync, existsSync, mkdirSync, openSync, readFileSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync,
+} from "node:fs";
+import { homedir, hostname } from "node:os";
 import { dirname, isAbsolute, join, resolve as absolute } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { downloadFileToCacheDir, getHFHubCachePath, getRepoFolderName, modelInfo } from "@huggingface/hub";
 
 export const FORMAT = 1;
@@ -73,8 +77,117 @@ async function download(cacheDir, repo, revision, accessToken) {
   return join(repoRoot(cacheDir, repo), "snapshots", commit);
 }
 
-// Downloads in progress, shared by concurrent calls: two downloads of one file would write
-// the same `.incomplete` file. Only within this process; two processes can still collide.
+// One process at a time downloads a repository into a cache: @huggingface/hub writes each
+// file to a fixed `<blob>.incomplete` path, which two processes would overwrite and rename
+// under each other. The lock file holds "<pid> <host> <random id>".
+const POLL_MS = 250;
+const REFRESH_MS = 5_000; // the holder touches its lock this often
+const STALE_MS = 120_000; // a lock left untouched this long has no living holder
+const WAIT_MS = 60 * 60_000;
+
+/** The lock's content and modification time, or null if there is no lock. */
+function readLock(lock) {
+  try {
+    return { text: readFileSync(lock, "utf8"), mtime: statSync(lock).mtimeMs };
+  } catch (e) {
+    if (e.code === "ENOENT") return null;
+    throw e;
+  }
+}
+
+/** Create the lock file; false if it exists. */
+function createLock(lock, text) {
+  let fd;
+  try {
+    fd = openSync(lock, "wx");
+  } catch (e) {
+    if (e.code === "EEXIST") return false;
+    throw e;
+  }
+  try {
+    writeFileSync(fd, text);
+  } catch (e) {
+    rmSync(lock, { force: true });
+    throw e;
+  } finally {
+    closeSync(fd);
+  }
+  return true;
+}
+
+/** True if the holder ran on this host and its process is gone. */
+function holderIsDead(text) {
+  const [pid, host] = text.split(" ");
+  if (host !== hostname()) return false;
+  try {
+    process.kill(Number(pid), 0);
+    return false;
+  } catch (e) {
+    return e.code === "ESRCH";
+  }
+}
+
+/** Remove the stale lock last seen as `seen`. The guard directory lets one waiter at a time
+ * compare and remove, so none removes the lock another has just taken in its place. */
+function removeStaleLock(lock, seen) {
+  const guard = `${lock}.steal`;
+  try {
+    mkdirSync(guard);
+  } catch (e) {
+    if (e.code !== "EEXIST") throw e;
+    // Held for a few synchronous calls only: an old guard is from a process killed in between.
+    try {
+      if (Date.now() - statSync(guard).mtimeMs > STALE_MS) rmdirSync(guard);
+    } catch {}
+    return;
+  }
+  try {
+    const now = readLock(lock);
+    if (now && now.text === seen.text && now.mtime === seen.mtime) rmSync(lock, { force: true });
+  } finally {
+    rmdirSync(guard);
+  }
+}
+
+/** Run `fn` while holding the lock file `lock`, waiting for another holder to finish. */
+async function withLock(lock, fn) {
+  const text = `${process.pid} ${hostname()} ${randomUUID()}`;
+  mkdirSync(dirname(lock), { recursive: true });
+  const deadline = Date.now() + WAIT_MS;
+  // Staleness counts this process's own polls, not the file's age: that needs no common
+  // clock between hosts, and a computer waking from sleep does not make a live lock stale.
+  for (let seen = null, polls = 0; !createLock(lock, text); await sleep(POLL_MS)) {
+    const now = readLock(lock);
+    if (!now) continue;
+    if (Date.now() > deadline) {
+      throw new Error(`timed out waiting for another process to finish downloading; lock file ${lock} ` +
+        `is held by "${now.text}" (process id, host). If that process is gone, delete the file`);
+    }
+    polls = seen && now.text === seen.text && now.mtime === seen.mtime ? polls + 1 : 0;
+    seen = now;
+    if (holderIsDead(now.text) || polls * POLL_MS >= STALE_MS) removeStaleLock(lock, now);
+  }
+  const release = () => {
+    try { // not if another process took the lock over
+      if (readLock(lock)?.text === text) rmSync(lock);
+    } catch {}
+  };
+  const refresh = setInterval(() => {
+    try {
+      if (readLock(lock)?.text === text) utimesSync(lock, new Date(), new Date());
+    } catch {}
+  }, REFRESH_MS).unref();
+  process.once("exit", release); // process.exit() during the download
+  try {
+    return await fn();
+  } finally {
+    clearInterval(refresh);
+    process.off("exit", release);
+    release();
+  }
+}
+
+// Downloads in progress in this process, shared by concurrent calls.
 // Key -> { accessToken, promise }.
 const downloads = new Map();
 
@@ -115,7 +228,11 @@ export async function resolve(model, { revision, cacheDir, localFilesOnly = fals
     } catch {}
   }
   if (!downloads.has(key)) {
-    const promise = download(cacheDir, repo, revision, accessToken).finally(() => downloads.delete(key));
+    // Beside the locks of Python's huggingface_hub (.locks/<repo folder>/<etag>.lock).
+    const lock = join(cacheDir, ".locks", `${getRepoFolderName({ name: repo, type: "model" })}.repostal.lock`);
+    // Another process may have finished this download while this one waited.
+    const promise = withLock(lock, () => cached(cacheDir, repo, revision) ?? download(cacheDir, repo, revision, accessToken))
+      .finally(() => downloads.delete(key));
     downloads.set(key, { accessToken, promise });
   }
   return downloads.get(key).promise;

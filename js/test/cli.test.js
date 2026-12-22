@@ -21,5 +21,7 @@ test("parse answers each line before stdin ends, and a closed stdout ends it qui
   cli.stdout.destroy();
   cli.stdin.write("Paris\nBerlin\n".repeat(1000)); // stdin stays open
   const [code] = await once(cli, "close");
-  assert.deepEqual([code, stderr], [0, ""]);
+  assert.equal(code, 0, stderr);
+  // Not "is empty": the Hub client and ONNX Runtime may print warnings.
+  assert.doesNotMatch(stderr, /EPIPE|Napi::Error|libc\+\+abi|Error:|Unhandled/);
 });
