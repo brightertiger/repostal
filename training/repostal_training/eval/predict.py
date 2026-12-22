@@ -5,9 +5,9 @@ Predictions are mapped to repostal's word tokens (first-piece label per word).
          [--limit N] [--device cpu|cuda] [--threads 2] [--batch 64] [--out DIR]
 
 Sets: every set in data/sets by default (real = the real-address set). Writes
-OUT/preds/<set>.jsonl (word label ids per row; real.jsonl: the parsed parts per query)
-and OUT/scores.json (repostal_training.eval.score); OUT defaults to HF_DIR/eval, or with --onnx to
-eval/ beside MODEL.onnx (prune.py reads HF_DIR/eval as the PyTorch reference). A word the model
+OUT/preds/<set>.jsonl (word label ids per row; real.jsonl: the parsed parts per query),
+each with its <set>.meta.json (repostal_training.eval.sidecar), and OUT/scores.json
+(repostal_training.eval.score); OUT defaults to HF_DIR/eval, or with --onnx to eval/ beside MODEL.onnx (prune.py reads HF_DIR/eval as the PyTorch reference). A word the model
 never saw (cut off at the maximum length) gets no label (null). To rescore saved predictions
 without the model: python -m repostal_training.eval.score OUT/preds.
 """
@@ -23,14 +23,16 @@ from transformers import AutoModelForTokenClassification, AutoTokenizer
 from . import HELDOUT, LABELS, load_set, set_path
 from .real import load_queries
 from .score import headline, score_dir, write_preds, write_real_preds
+from .sidecar import describe
 
+from ..constants import MAX_LENGTH
 from ..data.loader import encode_pieces, pieces
 
 
 class Predictor:
     """Word labels for texts from a PyTorch model or an ONNX Runtime session."""
 
-    def __init__(self, hf_dir, onnx=None, device="cpu", threads=1, max_length=512):
+    def __init__(self, hf_dir, onnx=None, device="cpu", threads=1, max_length=MAX_LENGTH):
         self.tok = AutoTokenizer.from_pretrained(hf_dir)
         self.max_length = max_length
         if onnx:
@@ -125,13 +127,16 @@ def main():
         t0 = time.time()
         if s == "real":
             Q = load_queries()
+            meta = describe(s, set_path(s), len(Q))
             parsed = p.predict_texts([q["text"] for q in Q.values()], a.batch)
             raws = {}
             for (i, q), (spans, lab) in zip(Q.items(), parsed):
                 raws[i] = merge_spans(q["text"], spans, lab)
-            write_real_preds(os.path.join(pred_dir, "real.jsonl"), raws)
+            write_real_preds(os.path.join(pred_dir, "real.jsonl"), raws, meta)
         else:
-            write_preds(os.path.join(pred_dir, f"{s}.jsonl"), p.predict_rows(load_set(s, a.limit), a.batch))
+            rows = load_set(s, a.limit)
+            meta = describe(s, set_path(s), len(rows), a.limit)
+            write_preds(os.path.join(pred_dir, f"{s}.jsonl"), p.predict_rows(rows, a.batch), meta)
         print(s, f"predicted in {time.time() - t0:.0f}s", flush=True)
     scores = score_dir(pred_dir, sets)
     json.dump(scores, open(os.path.join(out, "scores.json"), "w"), indent=1, ensure_ascii=False)

@@ -16,10 +16,22 @@ import collections
 import re
 import unicodedata
 
-from . import LABELS, load_set
+from . import load_set
 
 FIELDS = ("city", "state", "postcode", "country")
 WARD_END = ("区", "區", "구", "-ku", " ku", " ward")
+
+
+def ends_in_ward(text):
+    """Whether a city's text ends in a ward marker."""
+    return text.strip().lower().endswith(WARD_END)
+
+
+def ward_as_district(gold, city, district, norm, seps):
+    """The ward-lenient rule, for a gold city that is a ward: whether it equals, under `norm`,
+    the predicted city_district, alone or after the predicted city (joined by one of `seps`).
+    The values are texts here and word positions in repostal_training.eval.score."""
+    return bool(gold and district) and norm(gold) in [norm(district)] + [norm(city + s + district) for s in seps]
 
 
 def norm(s):  # the real-address set's normalisation
@@ -62,7 +74,7 @@ def is_ward(q):
     c = q["fields"].get("city")
     if not c:
         return False
-    if c.strip().lower().endswith(WARD_END):
+    if ends_in_ward(c):
         return True
     t = q.get("truth", {})
     return t.get("city_kind") == "city" and bool(t.get("city_name")) and norm(t["city_name"]) != norm(c)
@@ -72,9 +84,7 @@ def lenient_ok(q, raw):
     o = parse_ok(q, raw)
     if o.get("city") is False and is_ward(q):
         p = _parts(raw)
-        want = norm(q["fields"]["city"])
-        cd, c = p.get("city_district", ""), p.get("city", "")
-        if cd and want in (norm(cd), norm(c + cd), norm(c + " " + cd)):
+        if ward_as_district(q["fields"]["city"], p.get("city", ""), p.get("city_district", ""), norm, ("", " ")):
             o["city"] = True
             o["all"] = all(o[k] for k in FIELDS if k in o)
     return o
@@ -97,13 +107,3 @@ def score_real(queries, raws):
     return {"n": N, "strict": sum(s.values()) / max(N, 1), "lenient": sum(l.values()) / max(N, 1),
             "city": city / max(city_n, 1),
             "per_cc": {cc: {"n": n[cc], "strict": s[cc] / n[cc], "lenient": l[cc] / n[cc]} for cc in sorted(n)}}
-
-
-def raws_from_parse(queries, parse):
-    """parse(text) -> [(start_byte, end_byte, label name or id)]; -> {id: [(text, label)]}."""
-    out = {}
-    for i, q in queries.items():
-        b = q["text"].encode()
-        out[i] = [(b[s:e].decode("utf-8", "replace"), LABELS[k] if isinstance(k, int) else k)
-                  for s, e, k in parse(q["text"])]
-    return out

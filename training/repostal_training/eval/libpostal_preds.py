@@ -12,8 +12,8 @@ of the components, align the two character sequences
 (identical in the common case, difflib otherwise) and give each of our words the
 majority label of its characters. A word with no aligned character gets no label.
 Writes OUT_DIR/{set}.jsonl (one list of label names or null per row; real.jsonl: the
-parsed parts per query) and OUT_DIR/bench.json (single-thread microseconds per
-parse_address call, over the first N clean rows; written when clean is run). Score them with
+parsed parts per query), each with its {set}.meta.json (repostal_training.eval.sidecar), and
+OUT_DIR/bench.json (single-thread microseconds per parse_address call, over the first N clean rows; written when clean is run). Score them with
 python -m repostal_training.eval.score OUT_DIR.
 """
 import argparse
@@ -25,6 +25,8 @@ import time
 import unicodedata
 
 from postal.parser import parse_address
+
+from .sidecar import describe, start
 
 
 def keep(c):
@@ -72,6 +74,7 @@ def main():
     info = {"load_s": time.perf_counter() - t}
     for name in a.sets:
         rows = [json.loads(l) for l in open(f"{sets}/{name}.jsonl", encoding="utf-8")]
+        start(f"{a.out_dir}/{name}.jsonl", describe(name, f"{sets}/{name}.jsonl", len(rows)))
         if name == "real":  # the parsed parts per query, as repostal_training.eval.real reads them
             with open(f"{a.out_dir}/real.jsonl", "w", encoding="utf-8") as out:
                 for r in rows:

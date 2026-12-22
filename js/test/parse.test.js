@@ -1,33 +1,37 @@
 // Behaviour test against a real model: the default model (downloaded on first use), or a
 // local bundle given as  REPOSTAL_TEST_BUNDLE=/path/to/bundle npm test
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { MODELS } from "../src/bundle.js";
 import { Parser } from "../src/index.js";
 
-const TEXTS = [
-  "221B Baker Street, London NW1 6XE, UK",
-  "Lerchenrain 20, 8046 Zürich, ZH",
-  "ул.Ленина 12, кв. 5, Москва, 101000",
-  "東京都新宿区西新宿2-8-1",
-  "100 Main St.,Suite #4B , Springfield IL 62701 , USA",
-  "วัดช่องเขาเทพประสิทธิ์, ระนอง, Thailand",
-  "شارع الملك فهد، الرياض 12271",
-  "🏠 12 Rue de Rivoli, 75001 Paris",
-  "",
-  "   ",
-  "Hauptstraße 5 ".repeat(300), // longer than the model reads
-];
+const PARITY = JSON.parse(readFileSync(new URL("../../tests/fixtures/parity.json", import.meta.url), "utf8"));
+const TEXTS = PARITY.cases.map((c) => c.text); // the same inputs as tests/test_parse.py
+const BUNDLE = process.env.REPOSTAL_TEST_BUNDLE;
+
+// tests/test_parse.py compares the Python package with the same file.
+test("same output as Python", { skip: BUNDLE && "the fixture holds the small model's output" }, async () => {
+  assert.equal(PARITY.revision, MODELS.small[1], "run tests/fixtures/make_parity.py");
+  const parser = await Parser.load("small");
+  for (const { text, truncated, components } of PARITY.cases) {
+    const r = await parser.parse(text);
+    assert.equal(r.truncated, truncated, text);
+    if (components) assert.deepEqual(r.components.map((c) => [c.label, c.value, c.start, c.end]), components);
+  }
+  await parser.close();
+});
 
 test("parse", async () => {
-  const parser = await Parser.load(process.env.REPOSTAL_TEST_BUNDLE, { threads: 2 });
+  const parser = await Parser.load(BUNDLE, { threads: 2 });
   const single = [];
   for (const t of TEXTS) single.push(await parser.parse(t));
   single.forEach((r, i) => {
     const t = TEXTS[i];
     assert.equal(r.text, t);
+    assert.ok(r.components.length || !t.trim());
     const starts = r.components.map((c) => c.start);
     assert.deepEqual(starts, [...starts].sort((a, b) => a - b));
     for (const c of r.components) {
@@ -38,9 +42,6 @@ test("parse", async () => {
   });
   assert.equal(single[0].get("city"), "London");
   assert.equal(single[0].toDict().postcode, "NW1 6XE");
-  assert.deepEqual(single[8].components, []);
-  assert.deepEqual(single[9].components, []);
-  assert.ok(single.at(-1).truncated && !single[0].truncated);
 
   assert.deepEqual(await parser.parseBatch(TEXTS), single); // on two worker threads
   const many = await Promise.all(TEXTS.concat(TEXTS, TEXTS).map((t) => parser.parse(t)));

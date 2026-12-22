@@ -14,10 +14,10 @@ addresses; no libpostal code is used, only its published training files and labe
 | `repostal_training/` | training, export, pruning, bundling and scoring steps (`train`, `model`, `export`, `prune`, `bundle`, `score_bundle`) |
 | `repostal_training/data/` | builds training shards and test sets from the published and generated files; the training data loader (`loader`) |
 | `repostal_training/eval/` | label set, test-set paths, the scorer, the real-address score, a model's predictions (`predict`), libpostal baselines |
-| `configs/` | one config per training run |
+| `configs/` | one config per training run, over what they share in `base.yaml` |
 | `native/` | Rust used by training (a Cargo workspace): the word splitter, label-preserving noise and label projection (`repostal`), its Python binding (`repostal-py`), the pass-1 sampler and shard tool (`repostal-data`) |
 | `scripts/` | machine and data steps: bootstrap, downloads, the pass-1 pool, push data |
-| `tests/` | the scorer's behaviour test (the Rust fixture test is in `native/repostal/tests`) |
+| `tests/` | behaviour tests: the scorer, the line parser and pinned split, prediction sidecars, config resolution (the Rust tests are in `native/repostal/tests`) |
 
 ## Set up a machine
 
@@ -86,9 +86,18 @@ data lives in `data/`, runs in `runs_std/` (both ignored by git).
     python -m repostal_training.train configs/NEW.yaml --init-from runs_std/std_minilm/hf_best
 
 The last line continues from a trained model with new data: copy a config to `NEW.yaml`
-with a new `name` and changed `sources`. `--set key=value` overrides a config value: unknown
-keys are rejected and values are coerced to the existing type. Pass all overrides to one flag
-(`--set a=1 b=2`); repeating `--set` keeps only the last one. `hf_best` may be the final step,
+with a new `name` and changed `sources`. A config holds what differs from its `base`
+(`configs/base.yaml`, a path relative to the config); a key replaces the base's whole value, so
+`sources` or `distill` is given in full. The resolved config is saved as `runs_std/NAME/config.yaml`.
+
+`init_from` is the saved model directory a run starts from instead of the Hub's `model`. The
+distilled configs set it, so train in this order: `std_mdeberta` (the teacher), then
+`std_minilm` before `std_minilm6_distil`, and `std_mmbert`, `std_mmbert_distil`,
+`std_mmbert6_distil`. `--init-from` overrides it, `--set init_from=null` turns it off, and a
+directory that does not exist stops the run before training.
+
+`--set key=value` overrides a config value: unknown keys are rejected and values are coerced to
+the existing type. `--set a=1 b=2` and `--set a=1 --set b=2` are the same. `hf_best` may be the final step,
 because one validation runs after training ends. To
 copy a remote run here: `rsync -a USER@HOST:repostal/training/runs_std/std_minilm/ runs_std/std_minilm/`.
 
@@ -119,11 +128,16 @@ Large: the mDeBERTa model, unpruned, int8 with the feed-forward layers kept in f
     python -m repostal_training.score_bundle release/repostal-large $R/score/int8_ffn_f32 --sets clean noisy3 fresh real --limit 5000
     cp ../docs/model-cards/repostal-large.md release/repostal-large/README.md
 
-`python -m repostal_training.eval.score PRED_DIR` rescores saved predictions without a model; a
-prediction file shorter than its set scores the set's first rows (the libpostal rows in
-the model cards are its saved predictions cut to the same rows).
+`python -m repostal_training.eval.score PRED_DIR` rescores saved predictions without a model.
+Predictions are matched to rows by position, so each `preds/<set>.jsonl` has a `<set>.meta.json`
+beside it: the set's name, version (from `data/sets/build.json`) and SHA-256, the number of rows
+and the `--limit`. Scoring and `prune` stop when the set file has changed since, or when rows are
+missing. A file without one (made before this check) gets a warning, and scores the set's first
+rows when it is shorter than the set. That is also how to score a file cut by hand: copy it
+without its `.meta.json` (the libpostal rows in the model cards are its saved predictions cut to
+the same rows).
 
-An evaluation writes `preds/<set>.jsonl` and `scores.json` into `HF_DIR/eval`, or with `--onnx`
+An evaluation writes `preds/<set>.jsonl` (with `<set>.meta.json`) and `scores.json` into `HF_DIR/eval`, or with `--onnx`
 into `eval/` beside the ONNX file (`--out` overrides both): full parse, token accuracy,
 per-label F1, the four-field score (city, state, country and postcode all right, by word position; strict
 and ward-lenient) overall and by country, script, source and noise op, and the
@@ -131,7 +145,7 @@ real-address score (by normalised field text; strict and ward-lenient).
 
 `repostal_training/prune.py` shrinks the vocabulary for the shipped model: it keeps the pieces that
 `data/splits/train.tsv` and the generated shards (with places lines) produce under training's
-noise and encoding, plus every special, single-character and byte-fallback piece (`--top N`
+noise (`noise_weights` of the run's saved `config.yaml`) and encoding, plus every special, single-character and byte-fallback piece (`--top N`
 adds the N most likely pieces), slices the embedding rows and writes a tokenizer.json with
 remapped ids next to the model. It caches the counted pieces in `seen.npy`, writes `seen.json`
 beside it and recounts when the parameters differ. Rows that encode the same give bit-identical logits, so the
@@ -140,7 +154,10 @@ and per script and the scores of both (from `hf_best/eval/preds`). It exits with
 below 99.9 % agreement. Unigram (XLM-R) and BPE with byte fallback (Gemma, mmBERT) are handled.
 
 `repostal_training/bundle.py` writes the bundle only if the package's own encoding matches
-training's on 99.9 % of every test set (`--limit N` checks the first N rows).
+training's on 99.9 % of each held-out test set (`--limit N` checks the first N rows; the
+real-address set is checked only when `--sets` names it). `repostal.json` records the training
+commit as `commit` (from `run_info.json`, which `prune` carries over) and the commit at bundling
+as `bundle_commit`.
 `repostal_training/score_bundle.py` scores a bundle the way a user runs it: `repostal.Parser`, one
 address per run, one thread (ONNX Runtime's dynamic int8 results depend on the batch, so a
 batched `repostal_training.eval.predict --onnx` run does not give the shipped int8 numbers). It writes
@@ -151,6 +168,7 @@ batched `repostal_training.eval.predict --onnx` run does not give the shipped in
     cargo test --release --manifest-path native/Cargo.toml -p repostal     # training-line fixture (native/repostal/tests)
     cd native/repostal-py && maturin develop --release && cd ../..         # rebuild the binding after a Rust change
     python tests/test_scorer.py                                            # the scorer on hand-checked rows
+    pytest tests                                                           # all of tests/ (needs numpy, PyYAML, xxhash)
     pytest ../tests                                                        # the package on the default model (downloads it)
     REPOSTAL_TEST_BUNDLE=release/repostal-small pytest ../tests            # ... or on a local bundle
 

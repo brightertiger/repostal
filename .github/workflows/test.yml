@@ -16,6 +16,8 @@ jobs:
           # the oldest supported Python; newer runner images no longer carry it
           - {os: ubuntu-22.04, python: "3.9"}
           - {os: ubuntu-latest, python: "3.13"}
+          - {os: macos-latest, python: "3.13"}
+          - {os: windows-latest, python: "3.13"}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,12 +28,31 @@ jobs:
       # the behaviour test on the default model, downloaded from the Hugging Face Hub
       - run: pytest
 
+  package-lowest:
+    # the lowest dependency versions pyproject.toml allows, on the oldest supported Python
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - run: pip install uv
+      - run: uv pip install --system --resolution lowest-direct .
+      # apart from the package: with no floor of its own, lowest-direct would pick an ancient pytest
+      - run: uv pip install --system pytest
+      - run: uv pip list --system
+      - run: pytest
+
   js:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         node: ["22", "24"]
+        include:
+          - {os: macos-latest, node: "24"}
+          - {os: windows-latest, node: "24"}
     defaults:
       run:
         working-directory: js
@@ -47,12 +68,17 @@ jobs:
       - run: npm test
 
   training:
-    # the parts of training/ that need no torch: the scorer and the Rust word splitter
+    # the parts of training/ that need no torch: its tests and the Rust workspace
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # before anything is installed: the scorer needs only the standard library
       - run: python training/tests/test_scorer.py
+      - run: pip install pytest numpy PyYAML xxhash
+      - run: pytest training/tests
       - run: cargo test --release --manifest-path training/native/Cargo.toml -p repostal
+      # also compiles the PyO3 binding (against the Python above) and the data tools
+      - run: cargo check --locked --workspace --manifest-path training/native/Cargo.toml

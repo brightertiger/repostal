@@ -21,8 +21,9 @@ put on the row's words.
 
 scores saved predictions: PRED_DIR/<set>.jsonl has one line per row of the set (a list
 of label ids or names, or null; {"pred": [...]} is read too), PRED_DIR/real.jsonl one
-{"id", "raw": [[text, label], ...]} per real-address query. Writes FILE (default
-PRED_DIR/../scores.json).
+{"id", "raw": [[text, label], ...]} per real-address query. The sidecar the writers put beside
+each file (repostal_training.eval.sidecar) is checked against the set; a file without one is
+scored with a warning. Writes FILE (default PRED_DIR/../scores.json).
 """
 import argparse
 import collections
@@ -30,8 +31,9 @@ import json
 import os
 import unicodedata
 
-from . import HELDOUT, LABELS, load_set
-from .real import WARD_END, load_queries, score_real
+from . import HELDOUT, LABELS, load_set, set_path
+from .real import ends_in_ward, load_queries, score_real, ward_as_district
+from .sidecar import start, verify, warn_unverified
 
 FOUR = ("city", "state", "country", "postcode")
 INDIC = {"BENGALI", "GURMUKHI", "GUJARATI", "ORIYA", "TAMIL", "TELUGU", "KANNADA", "MALAYALAM", "SINHALA"}
@@ -70,7 +72,7 @@ def is_ward(row, words):
     """Whether the text of these words (joined by a space) ends in a ward marker."""
     b = row["text"].encode()
     city = " ".join(b[s:e].decode("utf-8", "replace") for s, e in (row["words"][i] for i in words))
-    return city.strip().lower().endswith(WARD_END)
+    return ends_in_ward(city)
 
 
 def four_field(row, gold, pred):
@@ -82,9 +84,9 @@ def four_field(row, gold, pred):
         return False, False
     if g.get("city") == p.get("city"):
         return True, True
-    gc, cd, c = g.get("city"), p.get("city_district"), p.get("city", [])
-    lenient = bool(gc and cd and gc in (cd, c + cd) and is_ward(row, gc))
-    return False, lenient
+    gc = g.get("city")
+    same = ward_as_district(gc, p.get("city", []), p.get("city_district"), norm=list, seps=([],))
+    return False, same and is_ward(row, gc)
 
 
 def _names(p):
@@ -142,27 +144,33 @@ def read_preds(path):
         return [json.loads(l) for l in f]
 
 
-def write_preds(path, preds):
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+def write_preds(path, preds, meta):
+    """Predictions and their sidecar (`meta`: repostal_training.eval.sidecar.describe)."""
+    start(path, meta)
     with open(path, "w", encoding="utf-8") as f:
         for p in preds:
             f.write(json.dumps(p, ensure_ascii=False) + "\n")
 
 
-def write_real_preds(path, raws):
-    write_preds(path, [{"id": i, "raw": raw} for i, raw in raws.items()])
+def write_real_preds(path, raws, meta):
+    write_preds(path, [{"id": i, "raw": raw} for i, raw in raws.items()], meta)
 
 
 def score_dir(pred_dir, sets=None):
     """Scores of every prediction file in PRED_DIR (or of `sets`): {set: scores}. A
-    prediction file shorter than its set scores the set's first rows (an --limit run)."""
-    out = {}
+    prediction file shorter than its set scores the set's first rows: a --limit run, or an
+    unexplained one when the file has no sidecar (see repostal_training.eval.sidecar)."""
+    out, unverified = {}, []
     for name in sets or [s for s in HELDOUT + ("real",) if os.path.exists(f"{pred_dir}/{s}.jsonl")]:
-        preds = read_preds(f"{pred_dir}/{name}.jsonl")
+        path = f"{pred_dir}/{name}.jsonl"
+        preds = read_preds(path)
+        if not verify(path, name, set_path(name), len(preds)):
+            unverified.append(path)
         if name == "real":
             out[name] = score_real(load_queries(), {p["id"]: p["raw"] for p in preds})
         else:
             out[name] = score(load_set(name, len(preds)), preds)
+    warn_unverified(unverified)
     return out
 
 

@@ -18,6 +18,8 @@ from torch.utils.data import IterableDataset, get_worker_info
 from transformers import DataCollatorForTokenClassification
 
 from .. import REPO
+from ..constants import MAX_LENGTH, NOISE_WEIGHTS, TRAIN_MAX_LENGTH
+from .shuffle_shards import LineReader
 
 
 def pieces(text):
@@ -28,14 +30,14 @@ def pieces(text):
             [(a, e) for a, e, w in toks if w])
 
 
-def encode(tok, text, labels=None, max_length=128):
+def encode(tok, text, labels=None, max_length=TRAIN_MAX_LENGTH):
     """Tokenize one text. Returns the encoding dict with `labels` (word label on first
     pieces, -100 elsewhere; word index instead of the label when `labels` is None)."""
     strs, isword, _ = pieces(text)
     return encode_pieces(tok, strs, isword, labels, max_length)
 
 
-def encode_pieces(tok, strs, isword, labels=None, max_length=128):
+def encode_pieces(tok, strs, isword, labels=None, max_length=TRAIN_MAX_LENGTH):
     enc = tok(strs, is_split_into_words=True, truncation=True, max_length=max_length)
     word_of_piece, k = [], 0
     for w in isword:
@@ -52,8 +54,9 @@ def encode_pieces(tok, strs, isword, labels=None, max_length=128):
     return out
 
 
-def _open(path):
-    return gzip.open(path, "rt", encoding="utf-8") if path.endswith(".gz") else open(path, encoding="utf-8")
+def open_text(path):
+    """The lines of a text file, gzipped or not (see LineReader)."""
+    return LineReader(gzip.open(path) if path.endswith(".gz") else open(path, "rb"))
 
 
 class _Source:
@@ -83,7 +86,7 @@ class _Source:
     def _line(self, i):
         while True:
             if self.handles[i] is None:
-                self.handles[i] = _open(self.files[i])
+                self.handles[i] = open_text(self.files[i])
                 for _ in range(self.skip[i] + self.offset):
                     if not self.handles[i].readline():
                         break
@@ -116,7 +119,7 @@ class Mixture(IterableDataset):
     and each file skips its share of the lines already read.
     """
 
-    def __init__(self, sources, tok, seed=0, max_length=128, noise_weights=(0.5, 0.3, 0.2),
+    def __init__(self, sources, tok, seed=0, max_length=TRAIN_MAX_LENGTH, noise_weights=NOISE_WEIGHTS,
                  start_step=0, lines_per_step=0, teacher_tok=None):
         self.sources, self.tok, self.teacher_tok = sources, tok, teacher_tok
         self.seed, self.max_length, self.noise = seed, max_length, tuple(noise_weights)
@@ -178,7 +181,7 @@ class Collator:
         return out
 
 
-def eval_examples(rows, tok, max_length=512):
+def eval_examples(rows, tok, max_length=MAX_LENGTH):
     """Encoded eval rows (gold labels on first pieces); rows whose repostal word count
     differs from the gold labels keep all -100 and so count as wrong in the scorer."""
     out = []
@@ -188,6 +191,5 @@ def eval_examples(rows, tok, max_length=512):
         ex = encode(tok, r["text"], r["labels"] if ok else None, max_length)
         if not ok:
             ex["labels"] = [-100] * len(ex["labels"])
-        ex["n_words"] = len(r["labels"])
         out.append(ex)
     return out

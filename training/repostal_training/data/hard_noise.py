@@ -8,6 +8,8 @@ import unicodedata
 
 import repostal_py
 
+from .lines import SEPARATORS, parse_tokens, split_line
+
 OCR = {
     "0": ["O"], "O": ["0"], "1": ["l", "I"], "l": ["1", "I"], "I": ["l", "1"],
     "5": ["S"], "S": ["5"], "8": ["B"], "B": ["8"],
@@ -49,7 +51,7 @@ def translit(s):
 
 
 def is_word(t):
-    return t[1] not in ("FSEP", "SEP")
+    return t[1] not in SEPARATORS
 
 
 def split_fields(toks):
@@ -144,10 +146,12 @@ FUNCS = {"ocr": op_ocr, "translit": op_translit, "trunc": op_trunc, "swap": op_s
 def noisy_line(line, i, seed):
     """One held-out line (`lang \\t cc \\t token/label ...`, index i) -> (text, labels,
     ops applied), or the reason it is dropped (a string)."""
-    parts = line.rstrip("\n").split("\t", 2)
-    if len(parts) != 3:
+    parts = split_line(line.rstrip("\n"))
+    if parts is None:
         return "unparseable"
-    toks = [tuple(w.rsplit("/", 1)) for w in parts[2].split(" ") if "/" in w]
+    # space + "drop": a token without "/" (an empty one too) is left out and the rest of the
+    # line is used. Kept because another reading changes noisy3's rows (NOISY3_VERSION).
+    toks = parse_tokens(parts[2], split="space", bare="drop")
     if not toks:
         return "unparseable"
     rng = random.Random(f"{seed}:{i}")

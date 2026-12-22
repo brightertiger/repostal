@@ -70,6 +70,19 @@ Benchmark figures in the README and docs predate these changes and are to be reg
   is reproducible for a fixed seed; `prune` no longer reuses a token-count cache from a
   different run; `predict --onnx` writes beside the ONNX file instead of over the PyTorch
   predictions; `export` measures agreement with PyTorch one row at a time, as shipped.
+- Held-out split: the Rust rule now also equals Python's on malformed lines (a token without
+  `/`), and training reads a line with a lone carriage return as one line, as the split does.
+- Predictions: every prediction file gets a `<set>.meta.json` beside it (rows, limit, hash and
+  version of the set). Scoring fails when the set has changed or rows are missing; files made
+  before this change score with a warning.
+- Configs: the six training configs share `configs/base.yaml`, and the distilled ones name
+  their starting run in `init_from`, which must exist on disk. `--set` may be repeated.
+- `sample_pool.py` defaults to `BOTTOM_K` 1000, as the Rust tool and `run_pool.sh` do.
+- Structure: the Rust `train.rs` is split into modules with one line parser; the Python data
+  scripts share `data/lines.py` and no longer run on import; shared constants live in
+  `repostal_training/constants.py`, and Rust tests fail if they drift from the Python ones.
+- Tests: the Python and JavaScript suites assert one shared fixture of expected components,
+  and CI also runs on macOS and Windows and with the lowest supported Python dependencies.
 
 ## [0.2.3] - 2026-12-16
 

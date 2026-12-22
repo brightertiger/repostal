@@ -6,8 +6,8 @@ with the ids remapped (ids keep their order, so the special tokens keep theirs).
 
 Kept: every piece of data/splits/train.tsv and the generated shards with places lines (or of
 the first N lines of each), encoded the way training encodes (repostal_py.prepare_line
-noise, repostal's words, the model's tokenizer with is_split_into_words), plus every added
-or special token, every
+noise with the noise_weights of the run's HF_DIR/../config.yaml, repostal's words, the model's
+tokenizer with is_split_into_words), plus every added or special token, every
 single-character piece (with or without the word-start marker), the byte-fallback pieces
 and, with --top N, the N most likely pieces (Unigram: by score; BPE: the lowest ids). The
 counted pieces are cached in OUT_DIR/seen.npy, so another --top reuses them; seen.json holds
@@ -36,21 +36,23 @@ import shutil
 import numpy as np
 import repostal_py
 import torch
+import yaml
 from tokenizers import Tokenizer
 from transformers import AutoModelForTokenClassification, AutoTokenizer
 
-from .eval import HELDOUT, load_set
+from .eval import HELDOUT, load_set, set_path
 from .eval.real import score_real
 from .eval.score import read_preds, score, script_of, write_preds
+from .eval.sidecar import describe, verify, warn_unverified
 
 from . import REPO
-from .data.loader import _open, pieces
+from .constants import MAX_LENGTH, NOISE_WEIGHTS
+from .data.loader import open_text, pieces
 from .eval.predict import Predictor, merge_spans
 
 # training read gen_f/noplaces_shuf; all_shuf is the same generated text with the places
 # lines, so the place names of every script are part of the margin
 TRAIN = ("data/splits/train.tsv", "data/gen_f/all_shuf/shard-*.tsv.gz")
-NOISE = (0.5, 0.3, 0.2)  # training's noise_weights
 BATCH = 4096
 MIN_AGREE = 0.999
 
@@ -60,7 +62,7 @@ def train_lines(n):
     for pattern in TRAIN:
         k = 0
         for path in sorted(glob.glob(os.path.join(REPO, pattern))):
-            with _open(path) as f:
+            with open_text(path) as f:
                 for line in f:
                     yield line.rstrip("\n")
                     k += 1
@@ -70,16 +72,25 @@ def train_lines(n):
                 break
 
 
-def encode_ids(tok, texts, max_length=512):
-    """Piece ids of texts, as training and the package encode them."""
+def encode_ids(tok, texts, max_length=MAX_LENGTH):
+    """Piece ids of texts, as the package encodes them (and training, which cuts them shorter)."""
     return tok([pieces(t)[0] for t in texts], is_split_into_words=True, truncation=True,
                max_length=max_length)["input_ids"]
 
 
-def seen_pieces(tok, size, lines):
+def run_noise(hf_dir):
+    """The noise_weights the run trained with; the default without a saved run config."""
+    path = os.path.join(hf_dir, "..", "config.yaml")
+    if not os.path.exists(path):
+        return NOISE_WEIGHTS
+    with open(path) as f:
+        return tuple(yaml.safe_load(f).get("noise_weights", NOISE_WEIGHTS))
+
+
+def seen_pieces(tok, size, lines, noise):
     seen, buf = np.zeros(size, bool), []
     for i, line in enumerate(train_lines(lines)):
-        r = repostal_py.prepare_line(line, 0, i, weights=NOISE)
+        r = repostal_py.prepare_line(line, 0, i, weights=noise)
         if not isinstance(r, str):
             buf.append(r[0])
         if len(buf) == BATCH:
@@ -95,10 +106,11 @@ def seen_pieces(tok, size, lines):
 
 def cached_pieces(tok, hf_dir, out, size, lines):
     """seen_pieces, reused from OUT_DIR when it was counted from the same inputs."""
+    noise = run_noise(hf_dir)
     files = [p for pattern in TRAIN for p in sorted(glob.glob(os.path.join(REPO, pattern)))]
     with open(os.path.join(hf_dir, "tokenizer.json"), "rb") as f:
         sha = hashlib.sha256(f.read()).hexdigest()
-    key = {"lines_per_source": lines, "tokenizer_sha256": sha, "vocab": size, "noise": list(NOISE),
+    key = {"lines_per_source": lines, "tokenizer_sha256": sha, "vocab": size, "noise": list(noise),
            "sources": [[os.path.relpath(p, REPO), os.path.getsize(p)] for p in files]}
     cache, meta = os.path.join(out, "seen.npy"), os.path.join(out, "seen.json")
     if os.path.exists(cache):
@@ -107,7 +119,7 @@ def cached_pieces(tok, hf_dir, out, size, lines):
         if not files:
             raise SystemExit(f"{cache} was counted from other inputs, and there is no training text to count again")
         print(f"{cache} was counted from other (or unrecorded) inputs: counting again", flush=True)
-    seen = seen_pieces(tok, size, lines)
+    seen = seen_pieces(tok, size, lines, noise)
     np.save(cache, seen)
     json.dump(key, open(meta, "w"), indent=1)
     return seen
@@ -185,7 +197,7 @@ def prune(hf_dir, out, lines, top):
             setattr(model.config, k, new[getattr(model.config, k)])
     model.save_pretrained(out)
     Tokenizer.from_str(json.dumps(t)).save(os.path.join(out, "tokenizer.json"))
-    for f in ("tokenizer_config.json", "special_tokens_map.json"):
+    for f in ("tokenizer_config.json", "special_tokens_map.json", "run_info.json"):
         if os.path.exists(os.path.join(hf_dir, f)):
             shutil.copy(os.path.join(hf_dir, f), out)
     run_cfg = os.path.join(hf_dir, "..", "config.yaml")  # repostal_training.bundle reads the run config there
@@ -197,14 +209,19 @@ def prune(hf_dir, out, lines, top):
 
 
 def check_refs(hf_dir, limit):
-    """Stop early when reference predictions (HF_DIR/eval/preds) cover fewer rows than the check."""
+    """Stop early when reference predictions (HF_DIR/eval/preds) were made on another set file,
+    are incomplete, or cover fewer rows than the check."""
+    unverified = []
     for s in HELDOUT + ("real",):
         path = os.path.join(hf_dir, "eval", "preds", f"{s}.jsonl")
         if os.path.exists(path):
             have, rows = len(read_preds(path)), len(load_set(s, limit))
+            if not verify(path, s, set_path(s), have):
+                unverified.append(path)
             if have < rows:
                 raise SystemExit(f"{path} has {have} predictions for {rows} rows of {s}: run "
                                  f"repostal_training.eval.predict again without --limit, or pass --check-limit {have}")
+    warn_unverified(unverified)
 
 
 def check(hf_dir, out, old, limit, threads=2):
@@ -216,6 +233,7 @@ def check(hf_dir, out, old, limit, threads=2):
     rep, preds = {}, os.path.join(hf_dir, "eval", "preds")
     for s in HELDOUT + ("real",):
         rows = load_set(s, limit)
+        meta = describe(s, set_path(s), len(rows), limit)
         texts = [r["text"] for r in rows]
         changed = []
         for a in range(0, len(texts), BATCH):
@@ -242,7 +260,7 @@ def check(hf_dir, out, old, limit, threads=2):
         new = list(ref)  # pruned = reference with the pruned model's differing rows
         for i, (spans, lab) in diff.items():
             new[i] = {"id": rows[i]["id"], "raw": merge_spans(texts[i], spans, lab)} if s == "real" else lab
-        write_preds(os.path.join(out, "eval", "preds", f"{s}.jsonl"), new)
+        write_preds(os.path.join(out, "eval", "preds", f"{s}.jsonl"), new, meta)
         if s == "real":
             q = {r["id"]: r for r in rows}
             sa, sb = (score_real(q, {p["id"]: p["raw"] for p in x}) for x in (ref, new))

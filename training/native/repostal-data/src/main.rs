@@ -6,6 +6,14 @@ use std::collections::{BinaryHeap, HashMap};
 use std::io::{BufRead, BufReader, BufWriter, Write};
 use xxhash_rust::xxh64::xxh64;
 
+/// What is kept per (country, language).
+#[derive(Default)]
+struct Stratum {
+    lines: u64,
+    /// the lines with the smallest hashes so far, largest hash on top
+    bottom: BinaryHeap<(u64, Vec<u8>)>,
+}
+
 fn usage(msg: &str) -> ! {
     eprintln!("repostal-sample-pool: {msg}; usage: <stream> | repostal-sample-pool OUTPREFIX SOURCE [RATE] [BOTTOM_K]");
     std::process::exit(2);
@@ -23,8 +31,8 @@ fn main() {
         usage("BOTTOM_K must be a positive integer");
     }
     let thresh = (rate * 18446744073709551616.0) as u64;
-    let mut counts: HashMap<(Vec<u8>, Vec<u8>), u64> = HashMap::new();
-    let mut heaps: HashMap<(Vec<u8>, Vec<u8>), BinaryHeap<(u64, Vec<u8>)>> = HashMap::new();
+    // keyed by the line's first two fields as they stand, "language \t country"
+    let mut strata: HashMap<Vec<u8>, Stratum> = HashMap::new();
     let mut bern = BufWriter::with_capacity(1 << 20, std::fs::File::create(format!("{out}.bern.tsv")).unwrap());
     let stdin = std::io::stdin();
     let mut r = BufReader::with_capacity(1 << 22, stdin.lock());
@@ -50,12 +58,16 @@ fn main() {
             }
         };
         let h = xxh64(rest, 0);
-        let key = (cc.to_vec(), lang.to_vec());
-        *counts.entry(key.clone()).or_insert(0) += 1;
+        let key = &line[..lang.len() + 1 + cc.len()];
+        let stratum = match strata.get_mut(key) {
+            Some(s) => s,
+            None => strata.entry(key.to_vec()).or_default(),
+        };
+        stratum.lines += 1;
         if h < thresh {
             bern.write_all(&line).unwrap();
         }
-        let hp = heaps.entry(key).or_default();
+        let hp = &mut stratum.bottom;
         if hp.len() < k {
             hp.push((h, line.clone()));
         } else if hp.peek().unwrap().0 > h {
@@ -63,22 +75,24 @@ fn main() {
             hp.push((h, line.clone()));
         }
         if n % 100_000_000 == 0 {
-            eprintln!("{source} {n} lines {}s strata={}", t0.elapsed().as_secs(), counts.len());
+            eprintln!("{source} {n} lines {}s strata={}", t0.elapsed().as_secs(), strata.len());
         }
     }
     bern.flush().unwrap();
     let mut b = BufWriter::new(std::fs::File::create(format!("{out}.bottom.tsv")).unwrap());
-    for hp in heaps.values() {
-        for (_, l) in hp.iter() {
+    for s in strata.values() {
+        for (_, l) in s.bottom.iter() {
             b.write_all(l).unwrap();
         }
     }
     b.flush().unwrap();
-    let mut c: Vec<_> = counts.into_iter().collect();
-    c.sort_by(|x, y| y.1.cmp(&x.1));
+    let mut c: Vec<(&[u8], u64)> = strata.iter().map(|(key, s)| (key.as_slice(), s.lines)).collect();
+    c.sort_by_key(|&(_, lines)| std::cmp::Reverse(lines));
     let mut f = BufWriter::new(std::fs::File::create(format!("{out}.counts.tsv")).unwrap());
-    for ((cc, lang), v) in c {
-        writeln!(f, "{source}\t{}\t{}\t{v}", String::from_utf8_lossy(&cc), String::from_utf8_lossy(&lang)).unwrap();
+    for (key, lines) in c {
+        let key = String::from_utf8_lossy(key);
+        let (lang, cc) = key.split_once('\t').expect("a key holds one tab");
+        writeln!(f, "{source}\t{cc}\t{lang}\t{lines}").unwrap();
     }
     f.flush().unwrap();
     eprintln!("DONE {source} lines={n} bad={bad} secs={}", t0.elapsed().as_secs());

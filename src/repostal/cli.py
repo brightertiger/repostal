@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import codecs
 import dataclasses
+import errno
 import io
 import json
 import os
@@ -50,7 +51,11 @@ def main(argv: list[str] | None = None) -> None:
     try:
         _run(argv)
         sys.stdout.flush()
-    except BrokenPipeError:  # the reader, e.g. `head`, has all it wants
+    except OSError as e:
+        # a closed pipe: the reader, e.g. `head`, has all it wants. Windows may say EINVAL
+        windows_closed = sys.platform == "win32" and e.errno == errno.EINVAL
+        if not (isinstance(e, BrokenPipeError) or windows_closed):
+            raise
         # so that the flush at interpreter exit does not fail again
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
 
