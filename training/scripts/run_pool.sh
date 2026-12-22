@@ -16,6 +16,16 @@ mkdir -p $POOL/partial
 S3=https://public-read-libpostal-data.s3.amazonaws.com/v1.2.0/training_data
 IA=https://archive.org/download/libpostal-parser-training-data-20170304
 
+# Set a source's line in caps.tsv: a retry replaces the line of the failed attempt. The sources
+# run in parallel, so the rewrite is under a lock (a directory: macOS has no flock).
+record_cap() {
+  local src=$1 cap=$2 size=$3 caps=$POOL/caps.tsv new=$POOL/partial/caps.tsv.new lock=$POOL/partial/caps.lock
+  until mkdir $lock 2>/dev/null; do sleep 0.1; done
+  touch $caps
+  awk -F'\t' -v src="$src" '$1 != src' $caps > $new && printf '%s\t%s\t%s\n' "$src" "$cap" "$size" >> $new && mv $new $caps
+  rmdir $lock
+}
+
 one() {
   local src=$1 url=$2 sampler=$3 cap=$4
   [ -f $POOL/$src.counts.tsv ] && { echo "skip $src"; return; }
@@ -23,7 +33,7 @@ one() {
   [ "$cap" != all ] && range="-r 0-$((cap-1))"
   case $url in *.tgz) unpack="tar -xzO";; esac
   [ $sampler = rust ] && run=$REPO/native/target/release/repostal-sample-pool
-  echo -e "$src\t$cap\t$(curl -sIL "$url" | grep -i '^content-length' | tail -1 | tr -dc 0-9)" >> $POOL/caps.tsv
+  record_cap $src $cap "$(curl -sIL "$url" | grep -i '^content-length' | tail -1 | tr -dc 0-9)"
   curl -sSL --fail --retry 5 $range "$url" | $unpack 2>/dev/null | $run $POOL/partial/$src $src 0.01 1000 2> $POOL/$src.log
   local rc="${PIPESTATUS[*]}" state=FAILED k
   # a byte cap cuts the gzip stream short: gzip then ends with 1 (unexpected end of file)
@@ -38,8 +48,9 @@ one() {
   echo "$src rc=$rc $state wall_s=$(( $(date +%s)-s ))" >> $POOL/timings.log
   [ $state = ok ]
 }
-export -f one
+export -f one record_cap
 export POOL REPO
+rmdir $POOL/partial/caps.lock 2>/dev/null  # left by a killed run
 
 cat <<EOF | xargs -P 6 -L 1 bash -c 'one "$@"' _
 sz_addresses $S3/formatted_addresses_tagged.tsv.tgz rust all

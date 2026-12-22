@@ -10,52 +10,68 @@ import glob
 import json
 import sys
 
-pool, out = sys.argv[1], sys.argv[2]
+from .lines import SEPARATORS, address_key, parse_tokens, split_line
 
 
 def parse(line):
-    p = line.rstrip(b"\r\n").split(b"\t", 2)
-    if len(p) != 3:
+    """One pool line (bytes) -> (country, address key, labels of its words), or None."""
+    p = split_line(line.rstrip(b"\r\n"))
+    if p is None:
         return None
-    toks, labs = [], []
-    for t in p[2].split(b" "):
-        i = t.rfind(b"/")
-        lab = t[i + 1:]
-        if lab in (b"FSEP", b"SEP"):
-            continue
-        toks.append(t[:i]); labs.append(lab.decode())
-    return p[1].decode(), b" ".join(toks).decode("utf-8", "replace").casefold(), labs
+    _, cc, tagged = p
+    # space + "cut": the committed relabel_2017.json was made with this reading. An empty
+    # token (two spaces in a row) counts as a word with the label "", so such a line does not
+    # match the same address with single spaces, unlike in build_splits.
+    toks = parse_tokens(tagged, split="space", bare="cut")
+    return cc.decode(), address_key(toks), [label.decode() for _, label in toks if label not in SEPARATORS]
 
 
-ia = {}
-for fn in glob.glob(f"{pool}/ia_*[mn].tsv"):
-    for line in open(fn, "rb"):
-        r = parse(line)
-        if r:
-            ia.setdefault(r[1], (r[0], r[2]))
-print("2017 addresses", len(ia), flush=True)
-pair = collections.Counter()
-lines_cmp = collections.Counter()
-seen = set()
-for fn in glob.glob(f"{pool}/sz_*[mn].tsv"):
-    for line in open(fn, "rb"):
-        r = parse(line)
-        if not r or r[1] not in ia or r[1] in seen:
+def pool_lines(pool, prefix):
+    for fn in glob.glob(f"{pool}/{prefix}_*[mn].tsv"):  # *.bottom.tsv and *.bern.tsv
+        with open(fn, "rb") as f:
+            for line in f:
+                r = parse(line)
+                if r:
+                    yield r
+
+
+def compare(pool):
+    """(lines compared per country, {(country, 2017 label, Senzing label): tokens})."""
+    ia = {}
+    for cc, key, labels in pool_lines(pool, "ia"):
+        ia.setdefault(key, (cc, labels))
+    print("2017 addresses", len(ia), flush=True)
+    pair = collections.Counter()
+    lines_cmp = collections.Counter()
+    seen = set()
+    for _, key, labels in pool_lines(pool, "sz"):
+        if key not in ia or key in seen:
             continue
-        seen.add(r[1])
-        cc, labs17 = ia[r[1]]
-        if len(labs17) != len(r[2]):
+        seen.add(key)
+        cc, labs17 = ia[key]
+        if len(labs17) != len(labels):
             continue
         lines_cmp[cc] += 1
-        for a, b in zip(labs17, r[2]):
+        for a, b in zip(labs17, labels):
             pair[(cc, a, b)] += 1
-print("matched addresses", len(seen), flush=True)
-per = collections.defaultdict(collections.Counter)
-glob_ = collections.defaultdict(collections.Counter)
-for (cc, a, b), n in pair.items():
-    per[f"{cc}|{a}"][b] += n
-    glob_[a][b] += n
-json.dump({"matched_lines_by_cc": lines_cmp, "global": glob_, "per_cc": per}, open(out, "w"), indent=0)
-for a, c in sorted(glob_.items(), key=lambda kv: -sum(kv[1].values())):
-    tot = sum(c.values())
-    print(a, tot, [(b, round(n / tot, 3)) for b, n in c.most_common(4)])
+    print("matched addresses", len(seen), flush=True)
+    return lines_cmp, pair
+
+
+def main():
+    pool, out = sys.argv[1], sys.argv[2]
+    lines_cmp, pair = compare(pool)
+    per = collections.defaultdict(collections.Counter)
+    glob_ = collections.defaultdict(collections.Counter)
+    for (cc, a, b), n in pair.items():
+        per[f"{cc}|{a}"][b] += n
+        glob_[a][b] += n
+    with open(out, "w") as f:
+        json.dump({"matched_lines_by_cc": lines_cmp, "global": glob_, "per_cc": per}, f, indent=0)
+    for a, c in sorted(glob_.items(), key=lambda kv: -sum(kv[1].values())):
+        tot = sum(c.values())
+        print(a, tot, [(b, round(n / tot, 3)) for b, n in c.most_common(4)])
+
+
+if __name__ == "__main__":
+    main()

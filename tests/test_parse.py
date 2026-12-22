@@ -2,32 +2,25 @@
 local bundle given as  REPOSTAL_TEST_BUNDLE=/path/to/bundle pytest"""
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 from huggingface_hub.utils import LocalEntryNotFoundError
 
 import repostal
-from repostal.bundle import resolve
+from repostal.bundle import MODELS, resolve
 
 BUNDLE = os.environ.get("REPOSTAL_TEST_BUNDLE")  # None: the default model
 
-TEXTS = [
-    "221B Baker Street, London NW1 6XE, UK",
-    "Lerchenrain 20, 8046 Zürich, ZH",
-    "ул.Ленина 12, кв. 5, Москва, 101000",
-    "東京都新宿区西新宿2-8-1",
-    "100 Main St.,Suite #4B , Springfield IL 62701 , USA",
-    "วัดช่องเขาเทพประสิทธิ์, ระนอง, Thailand",
-    "شارع الملك فهد، الرياض 12271",
-    "",
-    "   ",
-    "Hauptstraße 5 " * 300,  # longer than the model reads
-]
+PARITY = json.loads(
+    (Path(__file__).parent / "fixtures" / "parity.json").read_text(encoding="utf-8"))
+TEXTS = [case["text"] for case in PARITY["cases"]]  # the same inputs as js/test/parse.test.js
 
 
 def test_parse(tmp_path):
@@ -39,8 +32,7 @@ def test_parse(tmp_path):
         for c in r.components:
             assert c.value == t[c.start:c.end] == c.value.strip()
             assert c.label in parser.labels and 0 < c.score <= 1
-    assert single[7].components == single[8].components == ()
-    assert single[-1].truncated and not single[0].truncated
+        assert r.components or not t.strip()
 
     assert parser.parse_batch(TEXTS) == single
     with ThreadPoolExecutor(4) as pool:
@@ -60,6 +52,29 @@ def test_parse(tmp_path):
     parser.close()
     with pytest.raises(RuntimeError, match="closed"):
         parser.parse(TEXTS[0])
+
+
+@pytest.mark.skipif(BUNDLE is not None, reason="the fixture holds the small model's output")
+def test_same_output_as_node():
+    """js/test/parse.test.js compares the Node package with the same file."""
+    assert PARITY["revision"] == MODELS["small"][1], "run tests/fixtures/make_parity.py"
+    with repostal.Parser("small") as parser:
+        for case in PARITY["cases"]:
+            r = parser.parse(case["text"])
+            assert r.truncated == case["truncated"], case["text"]
+            if case["components"] is not None:
+                got = [[c.label, c.value, c.start, c.end] for c in r.components]
+                assert got == case["components"], case["text"]
+
+
+def test_same_models_as_node():
+    path = Path(__file__).parents[1] / "js" / "src" / "bundle.js"
+    if not path.exists():
+        pytest.skip("no js/ here (the sdist holds only the Python package)")
+    source = path.read_text(encoding="utf-8")
+    table = re.search(r"export const MODELS = \{(.*?)\};", source, re.S)[1]
+    rows = re.findall(r'(\w+): \["([^"]+)", "([^"]+)"\]', table)
+    assert {name: (repo, revision) for name, repo, revision in rows} == MODELS
 
 
 def test_bad_arguments(tmp_path, monkeypatch):
@@ -93,25 +108,39 @@ def test_parse_batch_after_fork():
     assert os.waitpid(pid, 0)[1] == 0
 
 
+CLI = [sys.executable, "-m", "repostal.cli", "parse"] + (["--model", BUNDLE] if BUNDLE else [])
+
+
 def test_cli_streams():
-    cmd = [sys.executable, "-m", "repostal.cli", "parse"] + (["--model", BUNDLE] if BUNDLE else [])
-    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, env={**os.environ, "PYTHONIOENCODING": "cp1252"},
-                          ) as p:
+    with subprocess.Popen(CLI, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          env={**os.environ, "PYTHONIOENCODING": "cp1252"}) as p:
         p.stdin.write("東京都 ".encode() + b"\xff\r\nParis")
         p.stdin.flush()
         # stdin is still open: the first line's result may not wait for more
         assert json.loads(p.stdout.readline())["text"] == "東京都 \ufffd"
+        out, _ = p.communicate()
+    assert p.returncode == 0 and json.loads(out)["text"] == "Paris"
+
+    # the same rows as js/src/cli.js: only "\n" ends a line
+    out = subprocess.run(CLI, input=b"a\rb\nLondon\r\r\n", stdout=subprocess.PIPE,
+                         check=True).stdout
+    assert [json.loads(line)["text"] for line in out.splitlines()] == ["a\rb", "London"]
+    assert subprocess.run([*CLI, "--threads", "0"], stderr=subprocess.PIPE).returncode == 2
+
+
+@pytest.mark.skipif(os.name == "nt", reason="EPIPE on a closed pipe and arguments that are not "
+                                            "UTF-8 are POSIX behaviour")
+def test_cli_posix():
+    with subprocess.Popen(CLI, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE) as p:
+        p.stdin.write(b"London\nParis")
+        p.stdin.flush()
+        p.stdout.readline()
         p.stdout.close()  # like `head -1`
         _, err = p.communicate()
     assert p.returncode == 0, err
     # not "is empty": ONNX Runtime may print warnings
     assert not any(s in err for s in (b"Traceback", b"BrokenPipeError", b"Exception ignored")), err
 
-    # the same rows as js/src/cli.js: only "\n" ends a line
-    out = subprocess.run(cmd, input=b"a\rb\nLondon\r\r\n", stdout=subprocess.PIPE,
-                         check=True).stdout
-    assert [json.loads(line)["text"] for line in out.splitlines()] == ["a\rb", "London"]
-    out = subprocess.run([*cmd, b"a\xffb"], stdout=subprocess.PIPE, check=True).stdout
+    out = subprocess.run([*CLI, b"a\xffb"], stdout=subprocess.PIPE, check=True).stdout
     assert json.loads(out)["text"] == "a\ufffdb"
-    assert subprocess.run([*cmd, "--threads", "0"], stderr=subprocess.PIPE).returncode == 2

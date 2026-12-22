@@ -1,13 +1,16 @@
 """Train a token classifier on the weighted mixture with the Lightning Trainer.
 
   python -m repostal_training.train CONFIG.yaml [--init-from HF_DIR] [--resume last|CKPT]
-         [--set key=value ...]
+         [--set key=value ...] [--set ...]
 
 Outputs under OUT/NAME: ckpt/ (last.ckpt + best on val token accuracy), logs/ (CSV),
 hf/ (final model + tokenizer, save_pretrained) and hf_best/ (the best checkpoint's model, or
 the final one when it scores higher). hf_best/run_info.json records that model's val_tok_acc; a
 later run of the same NAME replaces hf_best only with a score at least as high.
---set takes the keys of the config and of OPTIONS.
+CONFIG may name a `base` config (a path relative to its own directory): its top-level keys
+replace the base's. `init_from` (or --init-from, which wins) is the saved HF directory whose
+weights and tokenizer the run starts from; without it the run starts from `model`.
+--set takes the keys of the config and of OPTIONS; repeated flags add up.
 """
 import argparse
 import json
@@ -25,13 +28,14 @@ from transformers import AutoTokenizer
 from .eval import load_set
 
 from . import REPO
+from .constants import NOISE_WEIGHTS, TRAIN_MAX_LENGTH
 from .data.loader import Collator, Mixture, eval_examples
 from .model import Tagger
 
 
 # keys main() reads that a config may leave out, with their types (--set accepts them too)
 OPTIONS = {
-    "out": str, "matmul_precision": str, "gpu_mem_gb": float, "seed": int, "max_length": int,
+    "init_from": str, "out": str, "matmul_precision": str, "gpu_mem_gb": float, "seed": int, "max_length": int,
     "noise_weights": list, "accumulate": int, "num_workers": int, "val_set": str, "val_rows": int,
     "val_batch": int, "weight_decay": float, "warmup_steps": int, "layers": int, "checkpoint": bool,
     "precision": str, "val_check_interval": int, "log_every": int, "grad_clip": float,
@@ -56,8 +60,16 @@ def coerce(key, text, kind):
     raise SystemExit(f"--set {key}={text}: expected {kind.__name__}")
 
 
+def read_config(path):
+    """The config in `path` over the one its `base` key names (top-level keys replace)."""
+    with open(path) as f:
+        cfg = yaml.safe_load(f)
+    base = cfg.pop("base", None)
+    return {**read_config(os.path.join(os.path.dirname(path), base)), **cfg} if base else cfg
+
+
 def load_config(path, overrides):
-    cfg = yaml.safe_load(open(path))
+    cfg = read_config(path)
     for kv in overrides:
         k, eq, v = kv.partition("=")
         *parents, last = k.split(".")
@@ -90,16 +102,22 @@ def recorded_score(hf_best):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("config")
-    ap.add_argument("--init-from", help="saved HF directory to start from (new data)")
+    ap.add_argument("--init-from", help="saved HF directory to start from (overrides the config's init_from)")
     ap.add_argument("--resume", help="'last' or a checkpoint path")
-    ap.add_argument("--set", nargs="*", default=[], help="config overrides key=value")
+    ap.add_argument("--set", nargs="*", action="extend", default=[], help="config overrides key=value")
     a = ap.parse_args()
     cfg = load_config(a.config, a.set)
+    if a.init_from:
+        cfg["init_from"] = a.init_from
+    init_from = cfg.get("init_from")
+    if init_from and not os.path.isdir(init_from):
+        raise SystemExit(f"init_from {init_from}: no such directory (train or copy that run first, give another with "
+                         f"--init-from, or start from {cfg['model']} with --set init_from=null)")
     out = os.path.join(REPO, cfg.get("out", "runs_std"), cfg["name"])
     os.makedirs(out, exist_ok=True)
     yaml.safe_dump(cfg, open(os.path.join(out, "config.yaml"), "w"))
     commit = subprocess.run(["git", "-C", REPO, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-    info = {"commit": commit or None, "config": cfg, "init_from": a.init_from, "resume": a.resume}
+    info = {"commit": commit or None, "config": cfg, "init_from": init_from, "resume": a.resume}
     json.dump(info, open(os.path.join(out, "run_info.json"), "w"), indent=1)
     torch.set_float32_matmul_precision(cfg.get("matmul_precision", "high"))
     if cfg.get("gpu_mem_gb") and torch.cuda.is_available():
@@ -107,7 +125,7 @@ def main():
         torch.cuda.set_per_process_memory_fraction(min(1.0, cfg["gpu_mem_gb"] / total))
     L.seed_everything(cfg.get("seed", 0), workers=True)
 
-    model_path = a.init_from or cfg["model"]
+    model_path = init_from or cfg["model"]
     tok = AutoTokenizer.from_pretrained(model_path)
     dist = cfg.get("distill") or {}
     t_tok = AutoTokenizer.from_pretrained(dist["teacher"]) if dist.get("teacher") else None
@@ -118,14 +136,15 @@ def main():
         ckpt_path = os.path.join(out, "ckpt", "last.ckpt") if a.resume == "last" else a.resume
         start_step = torch.load(ckpt_path, map_location="cpu", weights_only=False)["global_step"]
 
-    train_ds = Mixture(cfg["sources"], tok, seed=cfg.get("seed", 0), max_length=cfg.get("max_length", 128),
-                       noise_weights=cfg.get("noise_weights", (0.5, 0.3, 0.2)), start_step=start_step,
+    train_ds = Mixture(cfg["sources"], tok, seed=cfg.get("seed", 0),
+                       max_length=cfg.get("max_length", TRAIN_MAX_LENGTH),
+                       noise_weights=cfg.get("noise_weights", NOISE_WEIGHTS), start_step=start_step,
                        lines_per_step=cfg["batch_size"] * cfg.get("accumulate", 1), teacher_tok=t_tok)
     train_dl = DataLoader(train_ds, batch_size=cfg["batch_size"], collate_fn=Collator(tok, t_tok),
                           num_workers=cfg.get("num_workers", 8), pin_memory=True, persistent_workers=True,
                           prefetch_factor=4)
     rows = load_set(os.path.join(REPO, cfg.get("val_set", "data/sets/clean.jsonl")), cfg.get("val_rows", 2000))
-    val = [{k: v for k, v in e.items() if k != "n_words"} for e in eval_examples(rows, tok)]
+    val = eval_examples(rows, tok)
     val_dl = DataLoader(val, batch_size=cfg.get("val_batch", 64), collate_fn=Collator(tok))
 
     module = Tagger(model_path, lr=float(cfg["lr"]), weight_decay=cfg.get("weight_decay", 0.01),

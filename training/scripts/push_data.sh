@@ -16,5 +16,6 @@ $SSH "$REMOTE" "mkdir -p $RDIR/data/gen_f $RDIR/data/sets"
 if [ -z "${SKIP_GEN:-}" ]; then
   $R "$SSH" --include='*_shuf/' --include='*_shuf/shard-*.tsv.gz' --exclude='*' "$HERE/data/gen_f/" "$REMOTE:$RDIR/data/gen_f/"
 fi
-$R "$SSH" -z "$HERE"/data/sets/*.jsonl "$REMOTE:$RDIR/data/sets/"
+# build.json holds the sets' versions, which the prediction sidecars record
+$R "$SSH" -z "$HERE"/data/sets/*.jsonl "$HERE"/data/sets/build.json "$REMOTE:$RDIR/data/sets/"
 echo "pushed to $REMOTE:$RDIR"

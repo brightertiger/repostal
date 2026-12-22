@@ -2,6 +2,7 @@
 //! splitter, the label-preserving noise and label projection, the 2017 relabel rules and
 //! the held-out split rule.
 use pyo3::prelude::*;
+use repostal::train::{DropReason, Example, Relabel, Rules};
 
 /// Tokens of `text`: (start byte, end byte, is a word) per token.
 #[pyfunction]
@@ -12,35 +13,34 @@ fn tokenize(text: &str) -> Vec<(usize, usize, bool)> {
         .collect()
 }
 
+/// (text, word label ids), or the drop reason as a string.
+fn example_or_reason(py: Python<'_>, r: Result<Example, DropReason>) -> PyObject {
+    match r {
+        Ok(example) => example.into_py(py),
+        Err(reason) => reason.as_str().into_py(py),
+    }
+}
+
 /// One training line -> (text, word label ids), or a string saying why it was dropped
 /// ("unparseable", "inexact", "empty"). level None = draw it from `weights`.
 #[pyfunction]
 #[pyo3(signature = (line, seed, line_id, weights=(0.5, 0.3, 0.2), level=None))]
 fn prepare_line(py: Python<'_>, line: &str, seed: u64, line_id: u64, weights: (f64, f64, f64), level: Option<usize>) -> PyObject {
-    use repostal::train::{prepare_line as prep, Prepared};
-    match prep(line, seed, line_id, &[weights.0, weights.1, weights.2], level) {
-        Prepared::Ok(t, l) => (t, l).into_py(py),
-        Prepared::Unparseable => "unparseable".into_py(py),
-        Prepared::Inexact => "inexact".into_py(py),
-        Prepared::Empty => "empty".into_py(py),
-    }
+    let weights = [weights.0, weights.1, weights.2];
+    example_or_reason(py, repostal::train::prepare_line(line, seed, line_id, &weights, level))
 }
 
 /// Render tokens [(text, label name)] (already edited by an evaluation-only noise
 /// generator) and project labels: -> (text, word label ids) or the reason it failed.
 #[pyfunction]
 fn render_labelled(py: Python<'_>, toks: Vec<(String, String)>) -> PyObject {
-    match repostal::train::render_labelled(&toks) {
-        Ok((t, l)) => (t, l).into_py(py),
-        Err(e) => e.into_py(py),
-    }
+    example_or_reason(py, repostal::train::render_labelled(&toks))
 }
 
 /// Apply a label convention map {cc: {label: new label | "DROP"}} to one line:
 /// -> the line (changed or not) or None when it is dropped; plus whether it changed.
 #[pyfunction]
-fn relabel_line(line: &str, rules: repostal::train::Rules) -> (Option<String>, bool) {
-    use repostal::train::Relabel;
+fn relabel_line(line: &str, rules: Rules) -> (Option<String>, bool) {
     match repostal::train::relabel_line(line, &rules) {
         Relabel::Same => (Some(line.to_string()), false),
         Relabel::Changed(s) => (Some(s), true),

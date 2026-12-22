@@ -1,7 +1,7 @@
 """Evaluation shared by training, export and the baselines: the label set, the test
 sets and the scorer.
 
-- `LABELS`: the label names, in the id order of every model, data file and prediction.
+- `LABELS`, `LABEL_ID`: the label names and their ids (repostal_training.constants).
 - `SETS`: test-set name -> path under the training directory (built by
   repostal_training.data.build_sets).
   `load_set` reads one.
@@ -10,19 +10,14 @@ sets and the scorer.
   saved prediction files.
 - `repostal_training.eval.real`: the real-address score, strict and ward-lenient.
 - `repostal_training.eval.libpostal_preds`: libpostal's predictions on the test sets.
+- `repostal_training.eval.sidecar`: what a prediction file was made from, and the check of it.
 - `repostal_training.eval.predict`: a trained model's predictions and scores.
 """
 import json
 import os
 
 from .. import REPO
-
-LABELS = [
-    "house", "category", "near", "house_number", "road", "unit", "level", "staircase",
-    "entrance", "po_box", "postcode", "suburb", "city_district", "city", "island",
-    "state_district", "state", "country_region", "country", "world_region",
-]
-LABEL_ID = {l: i for i, l in enumerate(LABELS)}
+from ..constants import LABEL_ID, LABELS  # noqa: F401  (read from here too)
 
 # held-out sets: rows {text, labels, words, cc, lang[, source][, ops]}
 HELDOUT = ("clean", "noisy1", "noisy2", "noisy3", "fresh")

@@ -2,15 +2,18 @@
 model.onnx (an export from repostal_training.export), tokenizer.json, repostal.json.
 
   python -m repostal_training.bundle HF_DIR OUT [--onnx MODEL.onnx] [--name N] [--version V]
-         [--licence L] [--max-length 512] [--sets clean ...] [--limit N]
+         [--licence L] [--max-length N] [--sets clean ...] [--limit N]
 
 repostal.json carries the word pattern: repostal's tokeniser rules (native/repostal/src/
 tokenize.rs) as two Oniguruma regexes, which the client runs on raw text with a tokenizers
 `Split` pre-tokenizer before handing the words to the model's unchanged tokenizer. The
 check encodes the test sets with the package's own code and with the training path
 (repostal_py.tokenize, then the model's tokenizer on the words) and requires equal piece
-ids and word spans on at least 99.9 % of the lines of every set. The rates go into
-repostal.json, and OUT is written only if the check passes.
+ids and word spans on at least 99.9 % of the lines of each set it checks: the held-out sets by
+default, others (the real-address set) only when --sets names them. The rates go into
+repostal.json, and OUT is written only if the check passes. `commit` there is the training
+commit from HF_DIR/run_info.json, or without one the commit at bundling, which is always in
+`bundle_commit`.
 """
 import argparse
 import datetime
@@ -27,12 +30,12 @@ from transformers import AutoConfig, AutoTokenizer
 
 from .eval import HELDOUT, load_set
 
-from . import REPO
+from . import REPO, runtime
+from .constants import MAX_LENGTH
 from .data.loader import encode_pieces, pieces
 
-sys.path.insert(0, os.path.join(os.path.dirname(REPO), "src"))
-from repostal.bundle import FORMAT  # noqa: E402  the package's own code is what gets checked
-from repostal.encode import Encoder  # noqa: E402
+# the package's own code is what gets checked
+FORMAT, Encoder = runtime("repostal.bundle").FORMAT, runtime("repostal.encode").Encoder
 
 MIN_MATCH = 0.999
 
@@ -91,9 +94,12 @@ def meta_for(hf_dir, a, labels, words):
     cfg = yaml.safe_load(open(run_cfg)) if os.path.exists(run_cfg) else {}
     commit = subprocess.run(["git", "-C", REPO, "rev-parse", "HEAD"], capture_output=True,
                             text=True).stdout.strip()
+    run_info = os.path.join(hf_dir, "run_info.json")
+    trained = json.load(open(run_info)).get("commit") if os.path.exists(run_info) else None
     return {"format": FORMAT, "name": a.name or cfg.get("name") or os.path.basename(hf_dir),
             "version": a.version, "labels": labels, "max_length": a.max_length,
-            "base_model": cfg.get("model"), "licence": a.licence, "commit": commit,
+            "base_model": cfg.get("model"), "licence": a.licence,
+            "commit": trained or commit, "bundle_commit": commit,
             "data_mix": [{"name": s["name"], "weight": s["weight"]} for s in cfg.get("sources", [])],
             "words": words}
 
@@ -106,9 +112,10 @@ def main():
     ap.add_argument("--name")
     ap.add_argument("--version", default=datetime.date.today().strftime("%Y.%m.%d"))
     ap.add_argument("--licence", default="unreleased")
-    ap.add_argument("--max-length", type=int, default=512)
-    ap.add_argument("--sets", nargs="*", default=list(HELDOUT))
-    ap.add_argument("--limit", type=int, help="check only the first N lines of each set")
+    ap.add_argument("--max-length", type=int, default=MAX_LENGTH)
+    ap.add_argument("--sets", nargs="*", default=list(HELDOUT),
+                    help="test sets to check (default: the held-out sets, not real)")
+    ap.add_argument("--limit", type=int, help="check only the first N lines of each of them")
     a = ap.parse_args()
 
     config = AutoConfig.from_pretrained(a.hf_dir)

@@ -41,8 +41,10 @@ import xxhash
 from .. import REPO
 
 from .hard_noise import noisy_line
+from .shuffle_shards import LineReader
 
-PUBLISHED = {"clean": (0, 0), "noisy1": (1, 1), "noisy2": (2, 2)}
+PUBLISHED = {"clean": (0, 0), "noisy1": (1, 1), "noisy2": (2, 2)}  # noise level, seed
+FRESH_NOISE = (0, 0)
 GEN_SOURCE = {"overture-addresses": "gen-addresses", "overture-places": "gen-places", "geonames": "geonames-short"}
 SETS_VERSION = 2  # raise it when the renderer or this script changes the rows or their order
 FRESH_ORDER_SEED = 20261203
@@ -96,7 +98,7 @@ def write_rows(path, rows):
 
 def build_published(name, heldout, sources):
     st, rows = collections.Counter(), []
-    with open(heldout, encoding="utf-8", errors="replace") as f:
+    with LineReader(open(heldout, "rb"), errors="replace") as f:
         for i, line in enumerate(f):
             st["read"] += 1
             if name == "noisy3":
@@ -124,7 +126,7 @@ def build_published(name, heldout, sources):
 def gen_heldout(gen):
     """(line, source) of the generator's held-out lines, licence-filtered, in file order."""
     for fn in sorted(glob.glob(f"{gen}/w*/heldout/heldout-[0-9][0-9][0-9].tsv.gz")):
-        with gzip.open(fn, "rt", encoding="utf-8") as ft, gzip.open(fn[:-7] + ".prov.tsv.gz", "rt", encoding="utf-8") as fp:
+        with LineReader(gzip.open(fn)) as ft, gzip.open(fn[:-7] + ".prov.tsv.gz", "rt", encoding="utf-8") as fp:
             for line, prov in zip(ft, fp, strict=True):
                 src, _dataset, licence, _rid = prov.rstrip("\n").split("\t")
                 if licence != "LicenseRef-Proprietary":
@@ -135,7 +137,7 @@ def build_fresh(gen):
     st, rows = collections.Counter(), []
     for i, (line, src) in enumerate(gen_heldout(gen)):
         st["read"] += 1
-        r = project(line, i, 0, 0)
+        r = project(line, i, *FRESH_NOISE)
         if isinstance(r, str):
             st[r] += 1
             continue

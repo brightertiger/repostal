@@ -20,29 +20,62 @@
 use flate2::read::MultiGzDecoder;
 use flate2::write::GzEncoder;
 use flate2::Compression;
+use repostal::rng::SplitMix;
+use std::error::Error;
+use std::fmt::Display;
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader, BufWriter, Read, Write};
+use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
+use std::ops::ControlFlow;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
+use std::sync::OnceLock;
 use std::thread;
 use xxhash_rust::xxh64::xxh64;
 
 const FLUSH: usize = 1 << 16;
+/// Exit code of a failed run (I/O); refused arguments exit with 2.
+const FAILED: i32 = 101;
 
-fn for_lines(path: &str, mut f: impl FnMut(&[u8])) -> std::io::Result<()> {
+/// Attach the path to an I/O error.
+fn at(path: impl Display) -> impl FnOnce(io::Error) -> io::Error {
+    move |e| io::Error::new(e.kind(), format!("{path}: {e}"))
+}
+
+/// The first error of a group of threads; the others stop when they see it.
+#[derive(Default)]
+struct Failure(OnceLock<io::Error>);
+
+impl Failure {
+    fn record(&self, r: io::Result<()>) {
+        if let Err(e) = r {
+            let _ = self.0.set(e); // a later error is most likely a consequence of the first
+        }
+    }
+    fn seen(&self) -> bool {
+        self.0.get().is_some()
+    }
+    fn into_result(self) -> io::Result<()> {
+        self.0.into_inner().map_or(Ok(()), Err)
+    }
+}
+
+/// Call `f` with every line (ending in a newline) until it breaks.
+fn for_lines(path: &str, mut f: impl FnMut(&[u8]) -> ControlFlow<()>) -> io::Result<ControlFlow<()>> {
     let r = BufReader::with_capacity(1 << 20, File::open(path)?);
-    let mut each = |rd: &mut dyn BufRead| -> std::io::Result<()> {
+    let mut each = |rd: &mut dyn BufRead| -> io::Result<ControlFlow<()>> {
         let mut buf = Vec::with_capacity(512);
         loop {
             buf.clear();
             if rd.read_until(b'\n', &mut buf)? == 0 {
-                return Ok(());
+                return Ok(ControlFlow::Continue(()));
             }
             if buf.last() != Some(&b'\n') {
                 buf.push(b'\n');
             }
-            f(&buf);
+            if f(&buf).is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
         }
     };
     if path.ends_with(".tgz") || path.ends_with(".tar.gz") {
@@ -57,24 +90,15 @@ fn for_lines(path: &str, mut f: impl FnMut(&[u8])) -> std::io::Result<()> {
             if base.starts_with('.') {
                 continue;
             }
-            each(&mut BufReader::with_capacity(1 << 20, e))?;
+            if each(&mut BufReader::with_capacity(1 << 20, e))?.is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
         }
-        Ok(())
+        Ok(ControlFlow::Continue(()))
     } else if path.ends_with(".gz") {
         each(&mut BufReader::with_capacity(1 << 20, MultiGzDecoder::new(r)))
     } else {
         each(&mut BufReader::with_capacity(1 << 20, r))
-    }
-}
-
-struct SplitMix(u64);
-impl SplitMix {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
     }
 }
 
@@ -89,7 +113,7 @@ fn num<T: std::str::FromStr>(name: &str, s: &str) -> T {
 
 /// Record what this output directory is made from, or refuse to continue when it already
 /// holds shards made from something else.
-fn check_manifest(out: &str, k: usize, seed: u64, files: &[String]) {
+fn check_manifest(out: &str, k: usize, seed: u64, files: &[String]) -> io::Result<()> {
     // the order of the files does not change the output
     let mut fs_abs: Vec<String> =
         files.iter().map(|f| std::path::absolute(f).unwrap_or_else(|e| die(&format!("{f:?}: {e}"))).to_string_lossy().into_owned()).collect();
@@ -97,15 +121,16 @@ fn check_manifest(out: &str, k: usize, seed: u64, files: &[String]) {
     let want = format!("K={k}\nSEED={seed}\n{}\n", fs_abs.join("\n"));
     let path = format!("{out}/.manifest");
     match fs::read_to_string(&path) {
-        Ok(have) if have == want => return,
+        Ok(have) if have == want => return Ok(()),
         Ok(_) => die(&format!("{out} was started with a different K, SEED or file list (see {path}); use the same arguments or a new OUT_DIR")),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => die(&format!("{path}: {e}")),
     }
-    let old = fs::read_dir(out).unwrap().any(|e| {
-        let n = e.unwrap().file_name().to_string_lossy().into_owned();
-        n.starts_with(".done-") || n.starts_with("shard-")
-    });
+    let mut old = false;
+    for e in fs::read_dir(out).map_err(at(out))? {
+        let n = e.map_err(at(out))?.file_name().to_string_lossy().into_owned();
+        old |= n.starts_with(".done-") || n.starts_with("shard-");
+    }
     if old || Path::new(&format!("{out}/tmp/.pass1-done")).exists() {
         die(&format!("{out} holds shards but no .manifest, so their K, SEED and files are unknown; use a new OUT_DIR"));
     }
@@ -113,133 +138,191 @@ fn check_manifest(out: &str, k: usize, seed: u64, files: &[String]) {
     for f in files {
         File::open(f).unwrap_or_else(|e| die(&format!("{f}: {e}")));
     }
-    fs::write(format!("{path}.tmp"), want).unwrap();
-    fs::rename(format!("{path}.tmp"), &path).unwrap();
+    let new = format!("{path}.tmp");
+    fs::write(&new, want).map_err(at(&new))?;
+    fs::rename(&new, &path).map_err(at(&path))
 }
 
-fn main() {
+/// Pass 1: split the lines of `files` over the K temporary shards; returns their number.
+/// Readers decompress and route; `nw` writer threads compress (writer w owns the shards s
+/// with s % nw == w).
+fn partition(files: &[String], tmp: &str, k: usize, seed: u64, nw: usize) -> io::Result<usize> {
+    let failure = Failure::default();
+    let lines = AtomicUsize::new(0);
+    thread::scope(|scope| {
+        let mut txs = Vec::new();
+        for w in 0..nw {
+            let (tx, rx) = sync_channel(64);
+            txs.push(tx);
+            let failure = &failure;
+            // `rx` closes after the error is recorded, so readers never fail first
+            scope.spawn(move || failure.record(write_temporary(&rx, tmp, w, k, nw)));
+        }
+        for path in files {
+            let (txs, failure, lines) = (txs.clone(), &failure, &lines);
+            scope.spawn(move || match route(path, &txs, k, seed, failure) {
+                Ok(Some(n)) => {
+                    lines.fetch_add(n, Ordering::Relaxed);
+                    eprintln!("read {path}: {n} lines");
+                }
+                Ok(None) => {}
+                Err(e) => failure.record(Err(at(path)(e))),
+            });
+        }
+        // `txs` drops here; the writers finish when the last reader drops its clone
+    });
+    failure.into_result()?;
+    Ok(lines.into_inner())
+}
+
+/// Lines for temporary shard `.0`.
+type Batch = (usize, Vec<u8>);
+
+/// Send each line of one file to the writer of its shard; returns the number of lines, or
+/// None when another thread failed.
+fn route(path: &str, txs: &[SyncSender<Batch>], k: usize, seed: u64, failure: &Failure) -> io::Result<Option<usize>> {
+    let send = |s: usize, b: Vec<u8>| {
+        if failure.seen() || txs[s % txs.len()].send((s, b)).is_err() {
+            return ControlFlow::Break(());
+        }
+        ControlFlow::Continue(())
+    };
+    let mut bufs: Vec<Vec<u8>> = vec![Vec::new(); k];
+    let mut n = 0usize;
+    let read = for_lines(path, |l| {
+        let s = (xxh64(l, seed) % k as u64) as usize;
+        bufs[s].extend_from_slice(l);
+        n += 1;
+        if bufs[s].len() < FLUSH {
+            return ControlFlow::Continue(());
+        }
+        send(s, std::mem::replace(&mut bufs[s], Vec::with_capacity(FLUSH + 1024)))
+    })?;
+    if read.is_break() {
+        return Ok(None);
+    }
+    for (s, b) in bufs.into_iter().enumerate() {
+        if !b.is_empty() && send(s, b).is_break() {
+            return Ok(None);
+        }
+    }
+    Ok(Some(n))
+}
+
+fn temporary(tmp: &str, s: usize) -> String {
+    format!("{tmp}/t-{s:04}.tsv.gz")
+}
+
+/// Writer `w` of `nw`: compress what arrives for its shards until the readers are done.
+fn write_temporary(rx: &Receiver<Batch>, tmp: &str, w: usize, k: usize, nw: usize) -> io::Result<()> {
+    let mut enc = Vec::new(); // shard s is at s / nw
+    for s in (w..k).step_by(nw) {
+        let path = temporary(tmp, s);
+        let f = File::create(&path).map_err(at(&path))?;
+        enc.push((GzEncoder::new(BufWriter::with_capacity(1 << 18, f), Compression::fast()), path));
+    }
+    for (s, buf) in rx {
+        let (e, path) = &mut enc[s / nw];
+        e.write_all(&buf).map_err(at(path))?;
+    }
+    for (e, path) in enc {
+        e.finish().and_then(|mut f| f.flush()).map_err(at(&path))?;
+    }
+    Ok(())
+}
+
+/// Pass 2 for one shard: read temporary shard `i`, shuffle it, write it under its final name
+/// and mark it done.
+fn shuffle_shard(out: &str, tmp: &str, i: usize, seed: u64) -> io::Result<()> {
+    let src = temporary(tmp, i);
+    let mut raw = Vec::new();
+    File::open(&src).and_then(|f| MultiGzDecoder::new(BufReader::new(f)).read_to_end(&mut raw)).map_err(at(&src))?;
+    let mut lines: Vec<&[u8]> = raw.split_inclusive(|&b| b == b'\n').collect();
+    lines.sort_unstable(); // pass 1 leaves them in thread arrival order
+    let mut rng = SplitMix::new(seed, i as u64);
+    for j in (1..lines.len()).rev() {
+        lines.swap(j, rng.below(j + 1));
+    }
+    let dst = format!("{out}/shard-{i:04}.tsv.gz");
+    let part = format!("{dst}.tmp");
+    write_shard(&part, &lines).map_err(at(&part))?;
+    fs::rename(&part, &dst).map_err(at(&dst))?;
+    let done = done_marker(out, i);
+    File::create(&done).map_err(at(&done))?;
+    let _ = fs::remove_file(&src);
+    Ok(())
+}
+
+fn write_shard(path: &str, lines: &[&[u8]]) -> io::Result<()> {
+    let mut w = GzEncoder::new(BufWriter::with_capacity(1 << 20, File::create(path)?), Compression::fast());
+    for l in lines {
+        w.write_all(l)?;
+    }
+    w.finish()?.flush()
+}
+
+fn done_marker(out: &str, i: usize) -> String {
+    format!("{out}/.done-{i:04}")
+}
+
+/// Pass 2: shuffle the shards that are not finished yet, `threads` at a time.
+fn shuffle_all(out: &str, tmp: &str, k: usize, seed: u64, threads: usize) -> io::Result<()> {
+    let failure = Failure::default();
+    let next = AtomicUsize::new(0);
+    thread::scope(|scope| {
+        for _ in 0..threads {
+            scope.spawn(|| {
+                while !failure.seen() {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    if i >= k {
+                        return;
+                    }
+                    if !Path::new(&done_marker(out, i)).exists() {
+                        failure.record(shuffle_shard(out, tmp, i, seed));
+                    }
+                }
+            });
+        }
+    });
+    failure.into_result()
+}
+
+fn run() -> Result<(), Box<dyn Error>> {
     let a: Vec<String> = std::env::args().collect();
     if a.len() < 6 {
         eprintln!("usage: repostal-shard OUT_DIR K SEED THREADS FILE...");
         std::process::exit(2);
     }
-    let (out, k, seed, threads) = (a[1].clone(), num::<usize>("K", &a[2]), num::<u64>("SEED", &a[3]), num::<usize>("THREADS", &a[4]));
+    let (out, k, seed, threads) = (&a[1], num::<usize>("K", &a[2]), num::<u64>("SEED", &a[3]), num::<usize>("THREADS", &a[4]).max(1));
     if k == 0 {
         die("K must be at least 1");
     }
-    let files: Vec<String> = a[5..].to_vec();
+    let files = &a[5..];
     let tmp = format!("{out}/tmp");
-    fs::create_dir_all(&out).unwrap_or_else(|e| die(&format!("{out}: {e}")));
-    check_manifest(&out, k, seed, &files);
-    if (0..k).all(|i| Path::new(&format!("{out}/.done-{i:04}")).exists()) {
+    fs::create_dir_all(out).unwrap_or_else(|e| die(&format!("{out}: {e}")));
+    check_manifest(out, k, seed, files)?;
+    if (0..k).all(|i| Path::new(&done_marker(out, i)).exists()) {
         let _ = fs::remove_dir_all(&tmp);
         eprintln!("{out}: all {k} shards already finished");
-        return;
+        return Ok(());
     }
-    fs::create_dir_all(&tmp).unwrap();
+    fs::create_dir_all(&tmp).map_err(at(&tmp))?;
     let t0 = std::time::Instant::now();
-    if !Path::new(&format!("{tmp}/.pass1-done")).exists() {
-        // readers decompress and route; THREADS writer threads compress (writer w owns
-        // the shards s with s % THREADS == w)
-        let nw = threads.max(1);
-        let mut txs = Vec::new();
-        let mut whs = Vec::new();
-        for w in 0..nw {
-            let (tx, rx) = std::sync::mpsc::sync_channel::<(usize, Vec<u8>)>(64);
-            txs.push(tx);
-            let tmp = tmp.clone();
-            whs.push(thread::spawn(move || {
-                let mut enc: Vec<Option<GzEncoder<BufWriter<File>>>> = (0..k).map(|_| None).collect();
-                for s in (w..k).step_by(nw) {
-                    let f = File::create(format!("{tmp}/t-{s:04}.tsv.gz")).unwrap();
-                    enc[s] = Some(GzEncoder::new(BufWriter::with_capacity(1 << 18, f), Compression::fast()));
-                }
-                for (s, buf) in rx {
-                    enc[s].as_mut().unwrap().write_all(&buf).unwrap();
-                }
-                for e in enc.into_iter().flatten() {
-                    e.finish().unwrap().flush().unwrap();
-                }
-            }));
-        }
-        let txs = Arc::new(txs);
-        let lines = Arc::new(AtomicUsize::new(0));
-        let hs: Vec<_> = files
-            .iter()
-            .cloned()
-            .map(|path| {
-                let (txs, lines) = (txs.clone(), lines.clone());
-                thread::spawn(move || {
-                    let mut bufs: Vec<Vec<u8>> = vec![Vec::new(); k];
-                    let mut n = 0usize;
-                    for_lines(&path, |l| {
-                        let s = (xxh64(l, seed) % k as u64) as usize;
-                        bufs[s].extend_from_slice(l);
-                        n += 1;
-                        if bufs[s].len() >= FLUSH {
-                            let b = std::mem::replace(&mut bufs[s], Vec::with_capacity(FLUSH + 1024));
-                            txs[s % nw].send((s, b)).unwrap();
-                        }
-                    })
-                    .unwrap_or_else(|e| panic!("{path}: {e}"));
-                    for (s, b) in bufs.into_iter().enumerate() {
-                        if !b.is_empty() {
-                            txs[s % nw].send((s, b)).unwrap();
-                        }
-                    }
-                    lines.fetch_add(n, Ordering::Relaxed);
-                    eprintln!("read {path}: {n} lines");
-                })
-            })
-            .collect();
-        for h in hs {
-            h.join().expect("a reader failed");
-        }
-        drop(txs);
-        for h in whs {
-            h.join().expect("a writer failed");
-        }
-        File::create(format!("{tmp}/.pass1-done")).unwrap();
-        eprintln!("pass 1: {} lines in {:.0}s", lines.load(Ordering::Relaxed), t0.elapsed().as_secs_f64());
+    let pass1_done = format!("{tmp}/.pass1-done");
+    if !Path::new(&pass1_done).exists() {
+        let lines = partition(files, &tmp, k, seed, threads)?;
+        File::create(&pass1_done).map_err(at(&pass1_done))?;
+        eprintln!("pass 1: {lines} lines in {:.0}s", t0.elapsed().as_secs_f64());
     }
-    let next = Arc::new(AtomicUsize::new(0));
-    let hs: Vec<_> = (0..threads.max(1))
-        .map(|_| {
-            let (next, out, tmp) = (next.clone(), out.clone(), tmp.clone());
-            thread::spawn(move || loop {
-                let i = next.fetch_add(1, Ordering::Relaxed);
-                if i >= k {
-                    return;
-                }
-                let done = format!("{out}/.done-{i:04}");
-                if Path::new(&done).exists() {
-                    continue;
-                }
-                let src = format!("{tmp}/t-{i:04}.tsv.gz");
-                let mut raw = Vec::new();
-                MultiGzDecoder::new(BufReader::new(File::open(&src).unwrap())).read_to_end(&mut raw).unwrap();
-                let mut ls: Vec<&[u8]> = raw.split_inclusive(|&b| b == b'\n').collect();
-                ls.sort_unstable(); // pass 1 leaves them in thread arrival order
-                let mut r = SplitMix(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ i as u64);
-                for j in (1..ls.len()).rev() {
-                    let x = (r.next() % (j as u64 + 1)) as usize;
-                    ls.swap(j, x);
-                }
-                let dst = format!("{out}/shard-{i:04}.tsv.gz");
-                let mut w = GzEncoder::new(BufWriter::with_capacity(1 << 20, File::create(format!("{dst}.tmp")).unwrap()), Compression::fast());
-                for l in &ls {
-                    w.write_all(l).unwrap();
-                }
-                w.finish().unwrap().flush().unwrap();
-                fs::rename(format!("{dst}.tmp"), &dst).unwrap();
-                File::create(&done).unwrap();
-                let _ = fs::remove_file(&src);
-            })
-        })
-        .collect();
-    for h in hs {
-        h.join().expect("a shuffler failed");
-    }
+    shuffle_all(out, &tmp, k, seed, threads)?;
     let _ = fs::remove_dir_all(&tmp);
     eprintln!("done in {:.0}s", t0.elapsed().as_secs_f64());
+    Ok(())
+}
+
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("repostal-shard: {e}");
+        std::process::exit(FAILED);
+    }
 }

@@ -30,9 +30,9 @@ function usageError(message) {
 let outputClosed = false; // stdout failed: nothing more can be printed
 
 /** Stop reading when stdout fails. A closed pipe (`repostal parse | head -1`) is a normal
- * end; any other error is reported. */
+ * end (EPIPE; on Windows also EOF); any other error is reported. */
 function onOutputError(e) {
-  if (!outputClosed && e.code !== "EPIPE") {
+  if (!outputClosed && e.code !== "EPIPE" && e.code !== "EOF") {
     console.error(`repostal: ${e.message}`);
     process.exitCode = 1;
   }

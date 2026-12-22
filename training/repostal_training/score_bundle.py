@@ -6,24 +6,22 @@ only honest way to score an int8 bundle).
 
 The components' character spans are mapped back to the rows' words (byte spans): a word
 takes the label of the component that contains it (None when none does). Writes
-OUT_DIR/preds/<set>.jsonl, OUT_DIR/scores.json (the shared scorer) and OUT_DIR/speed.json
-(median and p99 ms per address over every row parsed, and the bundle's size in MB).
+OUT_DIR/preds/<set>.jsonl (and its .meta.json), OUT_DIR/scores.json (the shared scorer) and
+OUT_DIR/speed.json (median and p99 ms per address over every row parsed, and the bundle's size in MB).
 """
 import argparse
 import json
 import os
-import sys
 import time
 
 import numpy as np
 
-from .eval import load_set
+from . import runtime
+from .eval import load_set, set_path
 from .eval.score import headline, score_dir, write_preds, write_real_preds
+from .eval.sidecar import describe
 
-from . import REPO
-
-sys.path.insert(0, os.path.join(os.path.dirname(REPO), "src"))
-import repostal  # noqa: E402  the package as shipped
+repostal = runtime()  # the package as shipped
 
 
 def word_labels(text, words, comps):
@@ -49,7 +47,9 @@ def main():
     parser.parse("warm up")
     ms, pred_dir = [], os.path.join(a.out, "preds")
     for s in a.sets:
-        rows = load_set(s, None if s == "real" else a.limit)
+        limit = None if s == "real" else a.limit
+        rows = load_set(s, limit)
+        meta = describe(s, set_path(s), len(rows), limit)
         preds = []
         for r in rows:
             t0 = time.perf_counter()
@@ -58,10 +58,11 @@ def main():
             preds.append(p)
         if s == "real":
             write_real_preds(os.path.join(pred_dir, "real.jsonl"),
-                             {r["id"]: [(c.value, c.label) for c in p.components] for r, p in zip(rows, preds)})
+                             {r["id"]: [(c.value, c.label) for c in p.components] for r, p in zip(rows, preds)},
+                             meta)
         else:
             write_preds(os.path.join(pred_dir, f"{s}.jsonl"),
-                        [word_labels(r["text"], r["words"], p.components) for r, p in zip(rows, preds)])
+                        [word_labels(r["text"], r["words"], p.components) for r, p in zip(rows, preds)], meta)
         print(s, len(rows), "rows", flush=True)
     scores = score_dir(pred_dir, a.sets)
     json.dump(scores, open(os.path.join(a.out, "scores.json"), "w"), indent=1, ensure_ascii=False)

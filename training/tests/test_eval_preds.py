@@ -16,6 +16,8 @@ mods = {}
 for name, attrs in STUBS.items():
     mods[name] = types.ModuleType(name)
     vars(mods[name]).update(attrs)
+import numpy  # noqa: E402,F401  before the patch: it drops modules first imported inside it
+
 with mock.patch.dict(sys.modules, mods):
     from repostal_training.data.hard_noise import op_translit, translit
     from repostal_training.eval.libpostal_preds import align

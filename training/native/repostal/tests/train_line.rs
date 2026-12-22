@@ -1,7 +1,7 @@
 //! The Rust training-line path (noise, rendering, projection) against a committed
 //! fixture: 200 published training lines with the text and labels the retired Python
 //! reference produced for them (seed 7, line id = position, noise drawn per line).
-use repostal::train::{casefold, in_heldout_region, prepare_line, Prepared, LABELS};
+use repostal::train::{casefold, in_heldout_region, prepare_line, DropReason, LABELS};
 
 #[test]
 fn matches_python_reference_fixture() {
@@ -11,10 +11,10 @@ fn matches_python_reference_fixture() {
         let v: serde_json::Value = serde_json::from_str(row).unwrap();
         let line = v["line"].as_str().unwrap();
         let got = match prepare_line(line, 7, i as u64, &[0.5, 0.3, 0.2], None) {
-            Prepared::Ok(t, l) => serde_json::json!({"text": t, "labels": l.iter().map(|&x| LABELS[x as usize]).collect::<Vec<_>>()}),
-            Prepared::Unparseable => serde_json::json!("unparseable"),
-            Prepared::Inexact => serde_json::json!("inexact"),
-            Prepared::Empty => serde_json::json!("empty"),
+            Ok((t, l)) => serde_json::json!({"text": t, "labels": l.iter().map(|&x| LABELS[x as usize]).collect::<Vec<_>>()}),
+            Err(DropReason::Unparseable) => serde_json::json!("unparseable"),
+            Err(DropReason::Inexact) => serde_json::json!("inexact"),
+            Err(DropReason::Empty) => serde_json::json!("empty"),
         };
         assert_eq!(got, v["want"], "line {i}: {line}");
         n += 1;
@@ -27,8 +27,8 @@ fn matches_python_reference_fixture() {
 #[test]
 fn label_change_inside_a_kana_run_gets_a_space() {
     let clean = |line: &str| match prepare_line(line, 0, 0, &[1.0, 0.0, 0.0], Some(0)) {
-        Prepared::Ok(t, l) => (t, l.iter().map(|&x| LABELS[x as usize]).collect::<Vec<_>>()),
-        _ => panic!("dropped: {line}"),
+        Ok((t, l)) => (t, l.iter().map(|&x| LABELS[x as usize]).collect::<Vec<_>>()),
+        Err(_) => panic!("dropped: {line}"),
     };
     assert_eq!(clean("ja\tjp\t5/house_number ビル/house"), ("5 ビル".into(), vec!["house_number", "house"]));
     assert_eq!(clean("ja\tjp\tひばり/city がおか/suburb"), ("ひばり がおか".into(), vec!["city", "suburb"]));
