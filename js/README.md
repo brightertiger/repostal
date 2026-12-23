@@ -1,11 +1,21 @@
 # repostal
 
-Address parser for Node.js: text in, labelled address parts out (house number, road,
-unit, postcode, city, state, country, ...), in many languages and scripts, robust to typos
-and missing commas. A small transformer runs on CPU with ONNX Runtime. The weights are
-downloaded from the Hugging Face Hub on first use and cached. It emits the same labels as
-libpostal's parser and installs with npm, without building a C library or downloading
-libpostal's ~2 GB of data.
+Address parser for Node.js that runs locally, with no API calls: it splits international
+street addresses into labelled parts (house number, road, unit, postcode, city, state,
+country, ...), in many languages and scripts, robust to typos and missing commas. The model
+is downloaded once from the Hugging Face Hub and cached, then it works offline.
+
+It installs with npm on Windows, Linux (glibc) and Apple silicon Macs, with nothing to
+compile. A small transformer runs on CPU with ONNX Runtime. It is a libpostal alternative
+that emits the same labels as libpostal's parser, without building a C library or
+downloading libpostal's ~2 GB of data.
+
+Use it when:
+
+- you need an address parser for Node.js that works offline once the model is cached
+- libpostal or `node-postal` will not build, on Windows or elsewhere
+- you need to split international addresses into parts in JavaScript or TypeScript
+- addresses must not be sent to an API
 
 This is the JavaScript package of [repostal](https://github.com/brightertiger/repostal).
 It runs the same models at the same pinned revisions as the Python package and gives the
