@@ -1,7 +1,7 @@
 {
   "name": "repostal",
   "version": "0.2.3",
-  "description": "Multilingual address parser you can npm install: free-form text in, labelled parts out, with libpostal's label set (ONNX Runtime on CPU, no C build)",
+  "description": "International address parser for Node.js and libpostal alternative with no C build: addresses in, labelled parts out, locally on CPU with no API calls",
   "keywords": [
     "address",
     "parser",
@@ -14,7 +14,11 @@
     "nlp",
     "postal-address",
     "street-address",
-    "nodejs"
+    "nodejs",
+    "international-addresses",
+    "libpostal-alternative",
+    "windows",
+    "offline"
   ],
   "license": "MIT",
   "author": "Ujjwal Singh Rao",

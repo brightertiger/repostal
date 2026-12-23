@@ -5,12 +5,12 @@ build-backend = "hatchling.build"
 [project]
 name = "repostal"
 dynamic = ["version"]
-description = "Multilingual address parser you can pip install: free-form text in, labelled parts out, with libpostal's label set (ONNX Runtime on CPU, no C build)"
+description = "International address parser and libpostal alternative you can pip install on Windows, macOS and Linux with no C build: addresses in, labelled parts out, locally on CPU"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{name = "Ujjwal Singh Rao"}]
-keywords = ["address", "parser", "geocoding", "multilingual", "onnx", "libpostal", "address-parser", "address-parsing", "nlp", "postal-address", "street-address"]
+keywords = ["address", "parser", "geocoding", "multilingual", "onnx", "libpostal", "address-parser", "address-parsing", "nlp", "postal-address", "street-address", "international-addresses", "libpostal-alternative", "windows", "offline"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",

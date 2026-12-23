@@ -9,12 +9,23 @@
 
 Documentation: <https://brightertiger.github.io/repostal/>
 
-Address parser: text in, labelled address parts out (house number, road, unit, postcode,
-city, state, country, ...), in many languages and scripts, robust to typos and missing
-commas. A small transformer runs on CPU with ONNX Runtime; no torch. The weights are
-downloaded from the Hugging Face Hub on first use and cached. It emits the same labels as
-libpostal's parser and installs with pip or npm, without building a C library or downloading
-libpostal's ~2 GB of data.
+Address parser for Python and Node.js, and a libpostal alternative: it splits international
+street addresses into labelled parts (house number, road, unit, postcode, city, state,
+country, ...), in many languages and scripts, robust to typos and missing commas. It
+installs with pip on Windows, macOS and Linux, with nothing to compile, and has a Node.js
+package on npm.
+
+It runs locally with no API calls: the model is downloaded once from the Hugging Face Hub
+and cached, then it works offline. A small transformer runs on CPU with ONNX Runtime; no
+torch. It emits the same labels as libpostal's parser, without building a C library or
+downloading libpostal's ~2 GB of data.
+
+Use it when:
+
+- libpostal will not install, on Windows or elsewhere, and you want `pip install` instead
+- you need to parse international street addresses into parts in Python
+- you need an address parser for Node.js that works offline once the model is cached
+- addresses must not be sent to an API
 
 ## Install
 
